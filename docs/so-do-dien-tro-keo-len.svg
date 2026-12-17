@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 860" font-family="Helvetica,Arial,sans-serif">
+<defs>
+  <g id="res">
+    <!-- điện trở 2,2 kΩ: đỏ – đỏ – đỏ – vàng kim, chân trái ở x=0, chân phải ở x=160 -->
+    <path d="M0,0 V-45 H40 M120,-45 H160 V0" fill="none" stroke="#c9ced8" stroke-width="4"/>
+    <rect x="40" y="-62" width="80" height="34" rx="14" fill="#d9c49a"/>
+    <rect x="54" y="-62" width="8" height="34" fill="#d22"/>
+    <rect x="68" y="-62" width="8" height="34" fill="#d22"/>
+    <rect x="82" y="-62" width="8" height="34" fill="#d22"/>
+    <rect x="102" y="-62" width="7" height="34" fill="#c9a227"/>
+  </g>
+  <g id="resbody">
+    <rect x="40" y="-62" width="80" height="34" rx="14" fill="#d9c49a"/>
+    <rect x="54" y="-62" width="8" height="34" fill="#d22"/><rect x="68" y="-62" width="8" height="34" fill="#d22"/><rect x="82" y="-62" width="8" height="34" fill="#d22"/><rect x="102" y="-62" width="7" height="34" fill="#c9a227"/>
+  </g>
+  <g id="pins">
+    <rect x="-22" y="-22" width="44" height="44" rx="6" fill="#222"/><circle r="9" fill="#111" stroke="#888" stroke-width="2"/>
+    <rect x="138" y="-22" width="44" height="44" rx="6" fill="#b3261e"/><circle cx="160" r="9" fill="#111" stroke="#ddd" stroke-width="2"/>
+    <rect x="298" y="-22" width="44" height="44" rx="6" fill="#d4a017"/><circle cx="320" r="9" fill="#111" stroke="#fff" stroke-width="2"/>
+  </g>
+</defs>
+<rect width="1400" height="860" fill="#0b1220"/>
+<text x="700" y="48" fill="#f2f5fa" font-size="32" font-weight="700" text-anchor="middle">Cắm 2 điện trở 2,2 kΩ (đỏ – đỏ – đỏ) cho camera</text>
+<text x="700" y="84" fill="#a6b6d0" font-size="20" text-anchor="middle">Rút USB trước khi cắm. Jumper JUMP trên đế phải gạt sang 3.3V (để chân đỏ V là 3,3 V).</text>
+
+<!-- bên trái: trên đế mở rộng -->
+<rect x="40" y="120" width="820" height="620" rx="16" fill="#1b2740" stroke="#4a5f87" stroke-width="2"/>
+<text x="450" y="156" fill="#f2f5fa" font-size="22" font-weight="700" text-anchor="middle">Trên đế mở rộng ESP32</text>
+<g font-size="18" fill="#a6b6d0" text-anchor="middle">
+  <text x="200" y="196">G (đen)</text><text x="360" y="196">V (đỏ) = 3,3 V</text><text x="520" y="196">S (vàng) = tín hiệu</text>
+</g>
+
+<!-- G21 -->
+<text x="70" y="290" fill="#f6c955" font-size="26" font-weight="700">G21</text>
+<text x="70" y="318" fill="#a6b6d0" font-size="16">(SDA)</text>
+<g transform="translate(200,250)"><use href="#pins"/></g>
+<g transform="translate(200,340)"><use href="#pins"/></g>
+<path d="M520,250 H760" stroke="#62c0f6" stroke-width="6" fill="none"/>
+<g transform="translate(360,340)"><use href="#res"/></g>
+<text x="600" y="345" fill="#f2f5fa" font-size="17">← điện trở 1: chân đỏ V và</text>
+<text x="600" y="367" fill="#f2f5fa" font-size="17">  chân vàng S của G21</text>
+
+<!-- G22 -->
+<text x="70" y="530" fill="#f6c955" font-size="26" font-weight="700">G22</text>
+<text x="70" y="558" fill="#a6b6d0" font-size="16">(SCL)</text>
+<g transform="translate(200,490)"><use href="#pins"/></g>
+<g transform="translate(200,580)"><use href="#pins"/></g>
+<path d="M520,490 H760" stroke="#f6a255" stroke-width="6" fill="none"/>
+<g transform="translate(360,580)"><use href="#res"/></g>
+<text x="600" y="585" fill="#f2f5fa" font-size="17">← điện trở 2: chân đỏ V và</text>
+<text x="600" y="607" fill="#f2f5fa" font-size="17">  chân vàng S của G22</text>
+
+<!-- đầu dây tới camera -->
+<rect x="760" y="226" width="80" height="48" rx="8" fill="#2b3a5a" stroke="#62c0f6" stroke-width="3"/>
+<text x="800" y="257" fill="#f2f5fa" font-size="17" text-anchor="middle">SDA</text>
+<rect x="760" y="466" width="80" height="48" rx="8" fill="#2b3a5a" stroke="#f6a255" stroke-width="3"/>
+<text x="800" y="497" fill="#f2f5fa" font-size="17" text-anchor="middle">SCL</text>
+<text x="640" y="228" fill="#62c0f6" font-size="16" text-anchor="middle">dây cũ, giữ nguyên</text>
+<text x="640" y="468" fill="#f6a255" font-size="16" text-anchor="middle">dây cũ, giữ nguyên</text>
+<text x="450" y="680" fill="#a6b6d0" font-size="17" text-anchor="middle">Mỗi GPIO có nhiều hàng G V S. Hàng trên: dây camera như cũ.</text>
+<text x="450" y="706" fill="#a6b6d0" font-size="17" text-anchor="middle">Hàng dưới (cùng GPIO): cắm điện trở bắc cầu từ chân đỏ sang chân vàng.</text>
+
+<!-- bên phải: sơ đồ nguyên lý -->
+<rect x="900" y="120" width="460" height="620" rx="16" fill="#1b2740" stroke="#4a5f87" stroke-width="2"/>
+<text x="1130" y="156" fill="#f2f5fa" font-size="22" font-weight="700" text-anchor="middle">Nói gọn bằng điện</text>
+<g font-size="20" fill="#f2f5fa">
+  <text x="930" y="250">3V3</text>
+  <path d="M985,243 H1200" stroke="#c9ced8" stroke-width="4"/><g transform="translate(1010,288)"><use href="#resbody"/></g><circle cx="1200" cy="243" r="6" fill="#62c0f6"/>
+  <text x="1215" y="236" fill="#62c0f6">G21 + SDA</text>
+
+  <text x="930" y="490">3V3</text>
+  <path d="M985,483 H1200" stroke="#c9ced8" stroke-width="4"/><g transform="translate(1010,528)"><use href="#resbody"/></g><circle cx="1200" cy="483" r="6" fill="#f6a255"/>
+  <text x="1215" y="476" fill="#f6a255">G22 + SCL</text>
+</g>
+<text x="1130" y="620" fill="#a6b6d0" font-size="17" text-anchor="middle">Điện trở không có chiều,</text>
+<text x="1130" y="646" fill="#a6b6d0" font-size="17" text-anchor="middle">đầu nào cắm vào đâu cũng được.</text>
+<text x="1130" y="680" fill="#a6b6d0" font-size="17" text-anchor="middle">Hai chân điện trở không được chạm nhau</text>
+<text x="1130" y="706" fill="#a6b6d0" font-size="17" text-anchor="middle">hay chạm chân khác.</text>
+
+<text x="700" y="800" fill="#f2f5fa" font-size="20" text-anchor="middle">Cắm xong: cắm lại USB, vào màn Camera. Serial in "Camera OV7670: ok" là được.</text>
+</svg>

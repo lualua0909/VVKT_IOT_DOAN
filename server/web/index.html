@@ -66,7 +66,9 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10
   <aside>
     <h2 id="title">Trò chuyện</h2>
     <button id="enable">Bật mic và loa</button>
+    <button id="speakerOnly" class="alt">Chỉ bật loa</button>
     <div id="log" aria-live="polite"><p>Bấm "Bật mic và loa" một lần, sau đó chạm nút Nói trên màn hình robot hoặc ở đây.</p></div>
+    <button id="micOn" hidden>Bật mic</button>
     <button id="mic" data-s="idle">Nói</button>
     <form id="f"><input id="txt" maxlength="1000" placeholder="Hoặc gõ câu hỏi" aria-label="Câu hỏi"><button class="alt">Gửi</button></form>
   </aside>
@@ -74,7 +76,8 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10
 <script>
 const $ = id => document.getElementById(id);
 const labels = {idle: 'Nói', listening: 'Đang nghe, bấm khi nói xong', thinking: 'Đang nghĩ, bấm để huỷ', speaking: 'Đang trả lời, bấm để ngắt'};
-let ws, stream, recorder, state = 'idle', player = new Audio(), url, driving = false;
+const MIC = {audio: {echoCancellation: true, noiseSuppression: true}};
+let ws, stream, speakerOn = false, recorder, state = 'idle', player = new Audio(), url, driving = false;
 
 function add(text, me) {
   const p = document.createElement('p');
@@ -91,17 +94,25 @@ function setState(next, caption) {
   state = next;
   $('mic').dataset.s = next;
   $('mic').textContent = labels[next];
-  if (next === 'listening' && stream) {
-    const chunks = [];
-    recorder = new MediaRecorder(stream);
-    const mine = recorder;
-    mine.ondataavailable = e => chunks.push(e.data);
-    // Chỉ gửi khi server đang chờ; huỷ giữa chừng thì bỏ.
-    mine.onstop = () => state === 'thinking' && ws.send(new Blob(chunks, {type: mine.mimeType}));
-    mine.start();
-  } else if (recorder?.state === 'recording') recorder.stop();
+  if (next === 'listening' && stream) record();
+  else if (recorder?.state === 'recording') recorder.stop();
   if (next === 'idle' || next === 'listening') player.pause();
   if (next === 'idle' && caption && !caption.startsWith('Chạm')) add(caption);
+}
+
+// Mở mic mới mỗi lần nghe: tai nghe Bluetooth đổi chế độ hoặc nối lại sẽ làm luồng cũ chết im.
+async function record() {
+  let s;
+  try { s = await navigator.mediaDevices.getUserMedia(MIC); } catch { stream = null; $('micOn').hidden = false; return add('Không mở được mic, kiểm tra tai nghe rồi bấm "Bật mic".'); }
+  if (state !== 'listening') return s.getTracks().forEach(t => t.stop());
+  const chunks = [];
+  const mine = recorder = new MediaRecorder(s);
+  mine.ondataavailable = e => chunks.push(e.data);
+  mine.onstop = () => {
+    s.getTracks().forEach(t => t.stop());  // nhả mic để tai nghe về chế độ nghe nhạc, loa rõ hơn
+    if (state === 'thinking') ws.send(new Blob(chunks, {type: mine.mimeType}));  // huỷ giữa chừng thì bỏ
+  };
+  mine.start();
 }
 
 function play(data) {
@@ -134,7 +145,7 @@ function setDriving(on) {
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/web`);
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => { mark('sServer', 'đã nối', 1); if (stream) send({type: 'audio_ready'}); };
+  ws.onopen = () => { mark('sServer', 'đã nối', 1); if (speakerOn) send({type: 'audio_ready'}); };
   ws.onclose = () => { mark('sServer', 'mất kết nối'); mark('sDevice', 'không rõ'); setDriving(false); setState('idle'); setTimeout(connect, 1500); };
   ws.onmessage = e => {
     if (typeof e.data !== 'string') return play(e.data);
@@ -151,19 +162,29 @@ function connect() {
     }
   };
 }
-$('enable').onclick = async () => {
+function enableSpeaker(label) {
+  player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  player.play().catch(() => {});  // xin phép phát tiếng ngay trong cú bấm này
+  speakerOn = true;
+  send({type: 'audio_ready'});
+  mark('sAudio', label, 1);
+  $('enable').hidden = $('speakerOnly').hidden = true;
+}
+async function openMic() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
-    player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
-    player.play().catch(() => {});  // xin phép phát tiếng ngay trong cú bấm này
-    send({type: 'audio_ready'});
-    mark('sAudio', 'trình duyệt', 1);
-    $('enable').hidden = true;
+    stream = await navigator.mediaDevices.getUserMedia(MIC);
+    add('Mic đang dùng: ' + stream.getAudioTracks()[0].label);
+    stream.getTracks().forEach(t => t.stop());  // chỉ để xin quyền; mỗi lần nói sẽ mở lại
+    $('micOn').hidden = true;
+    return true;
   } catch (err) {
     add(navigator.mediaDevices ? 'Không mở được mic. Cho phép trang này dùng micro rồi bấm lại.' : 'Mic chỉ chạy khi mở trang bằng http://localhost:8000 trên máy chạy server.');
   }
-};
-$('mic').onclick = () => send({type: 'mic'});
+}
+$('enable').onclick = async () => { if (await openMic()) enableSpeaker('trình duyệt'); };
+$('speakerOnly').onclick = () => { enableSpeaker('chỉ loa, gõ để hỏi'); $('micOn').hidden = false; };
+$('micOn').onclick = async () => { if (await openMic()) mark('sAudio', 'trình duyệt', 1); };
+$('mic').onclick = () => speakerOn && !stream ? add('Chưa bật mic: bấm "Bật mic" hoặc gõ câu hỏi ở ô bên dưới.') : send({type: 'mic'});
 $('drive').onclick = () => send({type: 'drive'});
 $('f').onsubmit = e => { e.preventDefault(); if ($('txt').value.trim()) send({type: 'text', text: $('txt').value}); $('txt').value = ''; };
 connect();

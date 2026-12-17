@@ -16,7 +16,7 @@ from faster_whisper import WhisperModel
 
 log = logging.getLogger("robot")
 
-MODELS = ("meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free")  # phải hỗ trợ structured_outputs
+MODELS = ("openrouter/free", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free")  # phải hỗ trợ structured_outputs
 VOICES = ("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural", "Linh")
 EMOTIONS = ["Normal", "Angry", "Glee", "Happy", "Sad", "Worried", "Focused", "Annoyed", "Surprised", "Skeptic",
             "Frustrated", "Unimpressed", "Sleepy", "Suspicious", "Squint", "Furious", "Scared", "Awe"]
@@ -79,13 +79,35 @@ async def ask(history: list, text: str, car: str, *, key: str, model: str, name:
         raise BrainError("Chưa có API key. Bạn nhập key trong trang cấu hình của robot nhé.")
     try:
         client = anthropic.AsyncAnthropic(api_key=key, base_url="https://openrouter.ai/api", timeout=30)
-        r = await client.messages.create(
-            model=model if model in MODELS else MODELS[0],
-            max_tokens=2000,
-            system=SYSTEM.format(name=name),
-            messages=[*history, user],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        )
+        first = model if model in MODELS else MODELS[0]
+        tries = [first, *(m for m in MODELS if m != first)]
+        for i, m in enumerate(tries):
+            last = i == len(tries) - 1
+            try:
+                r = await client.messages.create(
+                    model=m,
+                    max_tokens=2000,
+                    system=SYSTEM.format(name=name),
+                    messages=[*history, user],
+                    output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+                )
+            except anthropic.NotFoundError as e:  # model miễn phí bị OpenRouter gỡ: thử model kế tiếp
+                if last:
+                    raise
+                log.warning("Model %s không dùng được (%s), chuyển sang %s", m, e.message, tries[i + 1])
+                continue
+            if r.stop_reason == "refusal":
+                raise BrainError("Câu này mình không trả lời được, bạn hỏi câu khác nhé.")
+            raw = next((b.text for b in r.content if b.type == "text"), "")
+            try:
+                if r.stop_reason == "max_tokens":
+                    raise ValueError("hết max_tokens")
+                answer = json.loads(raw)
+                break
+            except ValueError as e:  # openrouter/free có lúc chọn trúng model trả lời quá dài hoặc sai JSON
+                log.warning("Model %s (%s) trả lời hỏng: %s %r", m, r.model, e, raw[:200])
+                if last:
+                    raise BrainError("AI trả lời lỗi, bạn hỏi lại nhé.") from e
     except anthropic.AuthenticationError as e:
         raise BrainError("API key không đúng. Bạn kiểm tra lại trong trang cấu hình nhé.") from e
     except anthropic.RateLimitError as e:
@@ -97,16 +119,6 @@ async def ask(history: list, text: str, car: str, *, key: str, model: str, name:
         raise BrainError("AI báo lỗi, bạn xem chi tiết trong cửa sổ server nhé.") from e
     except anthropic.APIConnectionError as e:
         raise BrainError("Không nối được tới OpenRouter. Bạn kiểm tra internet nhé.") from e
-    if r.stop_reason == "refusal":
-        raise BrainError("Câu này mình không trả lời được, bạn hỏi câu khác nhé.")
-    if r.stop_reason == "max_tokens":
-        raise BrainError("Câu trả lời dài quá, bạn hỏi ngắn hơn nhé.")
-    raw = next((b.text for b in r.content if b.type == "text"), "")
-    try:
-        answer = json.loads(raw)
-    except ValueError as e:
-        log.error("Câu trả lời không phải JSON: %r", raw)
-        raise BrainError("AI trả lời lỗi, bạn hỏi lại nhé.") from e
     history += [user, {"role": "assistant", "content": raw}]
     del history[:-20]  # giữ 10 lượt gần nhất
     return answer

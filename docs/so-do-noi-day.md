@@ -79,6 +79,9 @@ Hàng 18 chân, cắm vào 3,3 V, **không cắm 5 V**. Trên board ESP32, chân
 | XLK | GPIO 32 | | D0 | GPIO 2 |
 | RET | 3V3 | | PWDN | GND |
 
+- Module OV7670 không FIFO không có điện trở kéo lên cho SDA/SCL: cắm 2 điện trở 1–10 kΩ (ví dụ 2,2 kΩ đỏ – đỏ – đỏ), G21 lên 3V3 và G22 lên 3V3. Thiếu thì Serial báo `I2C ... timeout` và `ESP_ERR_NOT_SUPPORTED`.
+
+  ![Cắm điện trở kéo lên cho camera](so-do-dien-tro-keo-len.png)
 - Nếu nạp code báo lỗi, rút tạm dây D0 (GPIO 2), nạp xong cắm lại.
 - Xem ảnh: mở `http://<địa chỉ robot>/camera` (địa chỉ hiện trên màn hình robot), hoặc bấm **Xem camera** trên trang cấu hình. Ảnh xám 160x120, vài khung mỗi giây.
 - Camera chỉ bật khi mở trang này. Serial in `Camera OV7670: ok` nếu nhận được camera.

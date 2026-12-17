@@ -268,12 +268,34 @@ void onWs(WStype_t type, uint8_t *payload, size_t len) {
   }
 }
 
+uint32_t lastDiscover = 0;
+
+// Ô server để trống: tìm máy quảng bá _robotai._tcp (server chạy --lan). Lệnh tra chặn vòng lặp tới 3 giây.
+bool discoverServer(String &host, int &port) {
+#if WOKWI
+  return false;
+#else
+  lastDiscover = millis();
+  int n = MDNS.queryService("robotai", "tcp");
+  // kết quả chưa có bản ghi A/SRV trả về 0.0.0.0:0, bỏ qua để không nối nhầm
+  for (int i = 0; i < n; i++) {
+    if (MDNS.address(i) == IPAddress() || !MDNS.port(i)) continue;
+    host = MDNS.address(i).toString();
+    port = MDNS.port(i);
+    Serial.printf("Tìm thấy server: %s:%d\n", host.c_str(), port);
+    return true;
+  }
+  return false;
+#endif
+}
+
 void connectServer() {
   int colon = config.server.indexOf(':');
   String host = colon < 0 ? config.server : config.server.substring(0, colon);
   int port = colon < 0 ? 8000 : config.server.substring(colon + 1).toInt();
   ws.disconnect();
-  if (host.length()) ws.begin(host, port, "/ws/device");
+  if (host.isEmpty() && !discoverServer(host, port)) return;
+  ws.begin(host, port, "/ws/device");
 }
 
 void onConfigChanged() { connectServer(); }
@@ -318,6 +340,8 @@ void wifiLoop() {
     return;
   }
   if (WiFi.status() == WL_CONNECTED) {
+    // chưa tìm thấy server tự động: 10 giây tìm lại một lần
+    if (netReady && config.server.isEmpty() && !serverOk && millis() - lastDiscover > 10000) connectServer();
     if (netReady) return;
     netReady = true;
 #if WOKWI

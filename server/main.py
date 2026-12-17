@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import pathlib
+import socket
 import sys
 import time
 import unicodedata
@@ -22,6 +23,12 @@ import adas
 import brain
 
 log = logging.getLogger("robot")
+# Key mặc định nằm trong server/.env (git bỏ qua); biến môi trường đặt sẵn thì được ưu tiên.
+_env = pathlib.Path(__file__).with_name(".env")
+for line in _env.read_text().splitlines() if _env.exists() else []:
+    k, sep, v = line.partition("=")
+    if sep and not k.strip().startswith("#"):
+        os.environ.setdefault(k.strip(), v.strip())
 PORT = int(os.getenv("PORT", "8000"))
 MAX_LISTEN = 30  # giây
 MAX_AUDIO = 5_000_000  # byte
@@ -47,6 +54,7 @@ class Robot:
         self.drive: dict | None = None
         self.drive_task: asyncio.Task | None = None
         self.tts_cache: dict = {}
+        self.greeted = False  # đã chào qua loa máy tính cho lần nối này
 
     # ---------- gửi ----------
     async def send(self, ws: WebSocket | None, msg: dict | bytes):
@@ -139,8 +147,9 @@ class Robot:
             raise brain.BrainError("Mình chưa nghe rõ, bạn nói lại nhé.")
         await self.answer(text)
 
-    async def answer(self, text: str):
-        await self.send_web({"type": "heard", "text": text})
+    async def answer(self, text: str, show: bool = True):
+        if show:
+            await self.send_web({"type": "heard", "text": text})
         await self.set_state("thinking", "Để mình nghĩ chút...")
         c = self.cfg
         r = await brain.ask(self.history, text, self.car_status(), key=c["apiKey"], model=c["model"], name=c["name"])
@@ -189,6 +198,14 @@ class Robot:
         else:
             self.next_notice = text
 
+    async def greet(self):
+        """Chào một lần khi đã có cả ESP32 lẫn loa trình duyệt; câu chào do model tạo để biết model chạy được."""
+        if self.device and self.speaker and not self.greeted and self.state == "idle":
+            self.greeted = True
+            now = time.strftime("%H:%M")
+            await self.start(self.answer(f"[Hệ thống: robot vừa kết nối lúc {now}] Hãy tự nghĩ một câu chào ngắn, mới, khác các lần trước "
+                                         "(có thể hợp với giờ trong ngày) và cho biết bạn đã sẵn sàng.", show=False))
+
     # ---------- camera giả lập ----------
     async def toggle_drive(self):
         if self.drive_task:
@@ -221,7 +238,23 @@ robot = Robot()
 @asynccontextmanager
 async def lifespan(_):
     asyncio.get_running_loop().run_in_executor(None, brain.load_whisper)  # nạp sẵn để câu đầu không phải chờ
-    yield
+    if "--lan" not in sys.argv:
+        yield
+        return
+    from zeroconf import ServiceInfo
+    from zeroconf.asyncio import AsyncZeroconf
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("8.8.8.8", 80))  # không gửi gì, chỉ để hệ điều hành chọn IP mạng LAN
+        ip = s.getsockname()[0]
+    info = ServiceInfo("_robotai._tcp.local.", "robot-ai._robotai._tcp.local.", port=PORT, addresses=[socket.inet_aton(ip)], server="robot-ai.local.")
+    zc = AsyncZeroconf()
+    await zc.async_register_service(info)
+    log.info("Quảng bá server trong mạng LAN: %s:%d", ip, PORT)
+    try:
+        yield
+    finally:
+        await zc.async_unregister_service(info)
+        await zc.async_close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -251,6 +284,7 @@ async def device_socket(ws: WebSocket):
                              {"apiKey": "", "model": brain.MODELS[0], "name": "Robo", "voice": brain.VOICES[0], "rate": 0}.items()}
                 await robot.send_status()
                 await robot.send(ws, {"type": "voice", "state": robot.state})
+                await robot.greet()
             elif kind == "mic":
                 await robot.mic()
             elif kind == "nav":
@@ -262,6 +296,7 @@ async def device_socket(ws: WebSocket):
     finally:
         if robot.device is ws:
             robot.device = None
+            robot.greeted = False
             robot.cfg["rate"] = 0
             await robot.send_status()
 
@@ -288,6 +323,7 @@ async def web_socket(ws: WebSocket):
             kind = d.get("type")
             if kind == "audio_ready":
                 robot.speaker = ws
+                await robot.greet()
             elif kind == "mic":
                 await robot.mic()
             elif kind == "text" and str(d.get("text", "")).strip():
@@ -302,6 +338,7 @@ async def web_socket(ws: WebSocket):
         robot.web.discard(ws)
         if robot.speaker is ws:
             robot.speaker = None
+            robot.greeted = False
             robot.played.set()
 
 

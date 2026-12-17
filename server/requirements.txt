@@ -5,3 +5,4 @@ faster-whisper
 av<18  # faster-whisper 1.2.1 hỏng với PyAV 19
 edge-tts
 python-multipart
+zeroconf

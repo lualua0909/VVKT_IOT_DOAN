@@ -18,7 +18,7 @@ button.alt{background:transparent;color:inherit;border:1px solid var(--line)}but
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 .chk{display:flex;gap:8px;align-items:center;font-weight:400}.chk input{width:auto}#msg{min-height:24px;margin:12px 0;font-weight:600}
-</style></head><body><main><h1>Cấu hình robot</h1><p><a href="/camera">Xem camera</a></p>
+</style></head><body><main><h1>Cấu hình robot</h1>
 <form id="f">
 <section><h2>Wi-Fi</h2>
 <button type="button" class="alt" id="wscan">Quét Wi-Fi</button><div id="wlist" style="margin-top:8px"></div>
@@ -27,9 +27,10 @@ button.alt{background:transparent;color:inherit;border:1px solid var(--line)}but
 <label for="pass">Mật khẩu</label><input id="pass" type="password" maxlength="63" autocomplete="new-password">
 <label class="chk"><input id="openWifi" type="checkbox">Wi-Fi không có mật khẩu</label></section>
 <section><h2>AI</h2>
-<label for="server">Địa chỉ server AI</label><input id="server" required placeholder="192.168.1.10:8000" autocomplete="off">
-<small>Địa chỉ IP của máy đang chạy server. Đổi địa chỉ thì phải nhập lại API key.</small>
+<label for="server">Địa chỉ server AI</label><input id="server" placeholder="để trống = tự tìm, hoặc 192.168.1.10:8000" autocomplete="off">
+<small>Để trống thì robot tự tìm máy chạy server trong cùng Wi-Fi (chạy server với --lan). Chỉ để trống ở Wi-Fi tin cậy: máy nào trong mạng giả làm server cũng nhận được API key. Đổi địa chỉ thì phải nhập lại API key.</small>
 <label for="model">Model</label><select id="model">
+<option value="openrouter/free">OpenRouter Free (miễn phí, tự chọn model)</option>
 <option value="meta/muse-ember-1.1:free">Muse Ember 1.1 (miễn phí, nhanh nhất)</option>
 <option value="nvidia/nemotron-3.5-super-vl:free">Nemotron 3.5 Super (miễn phí)</option></select>
 <label for="apiKey">OpenRouter API key</label><input id="apiKey" type="password" maxlength="200" autocomplete="off">

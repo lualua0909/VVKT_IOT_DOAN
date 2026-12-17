@@ -3,7 +3,6 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
-#include "camera.h"
 #include "bt_audio.h"
 #include "config_page.h"
 
@@ -61,7 +60,7 @@ void postConfig() {
   ssid.trim(); server.trim(); key.trim(); name.trim();
   if (ssid.isEmpty() || ssid.length() > 32) return fail("Tên Wi-Fi phải có 1 đến 32 ký tự");
   if (pass.length() && (pass.length() < 8 || pass.length() > 63)) return fail("Mật khẩu Wi-Fi phải có 8 đến 63 ký tự");
-  if (server.isEmpty() || server.length() > 80 || server.indexOf('/') >= 0 || server.indexOf(' ') >= 0)
+  if (server.length() > 80 || server.indexOf('/') >= 0 || server.indexOf(' ') >= 0)
     return fail("Server phải có dạng 192.168.1.10:8000");
   if (key.length() > 200 || name.isEmpty() || name.length() > 30 || model.length() > 60 || voice.length() > 60)
     return fail("Có ô bị bỏ trống hoặc quá dài");
@@ -154,7 +153,7 @@ void configLoad() {
   config.pass = p.getString("pass", "");
   config.server = p.getString("server", DEFAULT_SERVER);
   config.apiKey = p.getString("key", "");
-  config.model = p.getString("model", "meta/muse-ember-1.1:free");
+  config.model = p.getString("model", "openrouter/free");
   config.name = p.getString("name", "Robo");
   config.voice = p.getString("voice", "vi-VN-HoaiMyNeural");
   config.btAddr = p.getString("btaddr", "");
@@ -188,7 +187,6 @@ void configWebBegin() {
   web.on("/api/wifi", HTTP_POST, postWifi);
   web.on("/api/bt", HTTP_GET, getBt);
   web.on("/api/bt", HTTP_POST, postBt);
-  camRoutes(web);
   // Điện thoại vào Wi-Fi của robot sẽ tự bật trang này (captive portal).
   web.onNotFound([] {
     web.sendHeader("Location", "/");
