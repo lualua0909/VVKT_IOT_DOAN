@@ -1,0 +1,12 @@
+@page{size:A4;margin:25mm 20mm 22mm 30mm;@bottom-center{content:counter(page);font:12pt "Times New Roman"}}
+@page:first{margin:18mm;@bottom-center{content:""}}
+*{box-sizing:border-box}body{font:13pt/1.45 "Times New Roman",serif;color:#111;margin:0;text-align:justify}
+h1{font-size:17pt;text-align:center;margin:0 0 14pt;break-before:page;text-transform:uppercase;line-height:1.3}
+h2{font-size:14.5pt;margin:16pt 0 6pt;break-after:avoid;text-align:left}h3{font-size:13pt;font-style:italic;margin:10pt 0 4pt;break-after:avoid;text-align:left}
+p{margin:0 0 8pt;orphans:3;widows:3}ul,ol{margin:0 0 8pt;padding-left:20pt}li{margin-bottom:3pt}
+table{border-collapse:collapse;width:100%;margin:4pt 0 10pt;font-size:11.5pt;line-height:1.3;text-align:left}th,td{border:.6pt solid #777;padding:4pt 6pt;vertical-align:top}th{background:#e8eef7}tr{break-inside:avoid}thead{display:table-header-group}
+figure{margin:8pt 0 12pt;text-align:center;break-inside:avoid}figure img,figure svg{max-width:100%}figcaption,.cap{font-size:12pt;font-style:italic;text-align:center;margin-top:5pt}.cap{break-after:avoid;margin:8pt 0 4pt}
+code{font:10.5pt Menlo,monospace}pre{font:9.5pt/1.4 Menlo,monospace;background:#f3f5f9;border:.6pt solid #ccd4e0;padding:8pt;white-space:pre-wrap;text-align:left;break-inside:avoid;margin:4pt 0 10pt}
+.cover{height:258mm;border:2.5pt double #1c3f7a;padding:14mm 12mm;display:flex;flex-direction:column;text-align:center}.cover .u{font-weight:bold;font-size:15pt;line-height:1.5}.cover .k{margin-top:30mm;font-size:17pt;font-weight:bold}.cover .t{font-size:24pt;font-weight:bold;color:#1c3f7a;line-height:1.35;margin:7mm 0 22mm}.cover .i{font-size:13.5pt;text-align:left;margin:0 4mm}.cover table{font-size:13pt}.cover .d{margin-top:auto;font-weight:bold}
+.toc div{display:flex;gap:4pt;line-height:1.62}.toc .l2{padding-left:18pt}.toc i{flex:1;border-bottom:1pt dotted #777;margin-bottom:6pt}.toc .l1{font-weight:bold}
+.box{border:1pt solid #1c3f7a;background:#eef3fb;padding:8pt 10pt;margin:6pt 0 10pt;break-inside:avoid}.box p:last-child{margin:0}

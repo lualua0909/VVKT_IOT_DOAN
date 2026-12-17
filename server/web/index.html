@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Robot trên xe</title>
+<style>
+:root{--bg:#0b1220;--panel:#141e33;--line:#2c3a57;--fg:#f2f5fa;--mut:#a6b6d0;--blue:#2f7bff;--green:#21c87a;--amber:#ffb020;--red:#ff4050}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;margin-right:auto}h2{font-size:16px;margin:0}
+.st{color:var(--mut);font-size:14px}.st b{color:var(--amber)}.st b.ok{color:var(--green)}
+a{color:#8db6ff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;padding:20px;max-width:1500px;margin:0 auto}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr);padding:12px}}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9}
+.cam video,.cam svg{position:absolute;inset:0;width:100%;height:100%}
+.cam svg[hidden]{display:none}
+.cam::after{content:"";position:absolute;inset:0;border:0 solid transparent;border-radius:14px;pointer-events:none}
+.cam[data-level="1"]::after{border:10px solid var(--amber)}.cam[data-level="2"]::after{border:10px solid var(--red)}
+.hud{position:absolute;left:24px;top:24px;background:#0b1220e0;border-radius:12px;padding:10px 18px;text-align:center;min-width:230px}
+.hud .t{font-size:14px;font-weight:700;color:var(--green)}.hud .d{font-size:44px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.hud .d small{font-size:20px}.hud .s{font-weight:600;font-variant-numeric:tabular-nums}
+[data-level="1"] .hud .t,[data-level="1"] .hud .d{color:var(--amber)}[data-level="2"] .hud .t,[data-level="2"] .hud .d{color:#ff7480}
+@media(max-width:600px){.hud{left:8px;top:8px;padding:6px 10px;min-width:150px}.hud .d{font-size:26px}.hud .t,.hud .s{font-size:12px}}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
+aside{background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:420px;max-height:calc(100vh - 110px)}
+#log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:120px}
+#log p{margin:0;padding:8px 12px;border-radius:12px;max-width:88%;overflow-wrap:anywhere;background:#22304d;align-self:flex-start}
+#log p.me{background:var(--blue);align-self:flex-end}
+button{border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:700;color:#fff;background:var(--blue);cursor:pointer}
+button.alt{background:transparent;border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #8db6ff;outline-offset:2px}
+#mic[data-s=listening]{background:#d62839}#mic[data-s=thinking]{background:var(--amber);color:#0b1220}#mic[data-s=speaking]{background:var(--green);color:#0b1220}
+form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.mut{color:var(--mut);font-size:14px;margin:0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Robot trên xe</h1>
+  <span class="st">Server <b id="sServer">đang nối</b></span>
+  <span class="st">ESP32 <b id="sDevice">chưa nối</b></span>
+  <span class="st">Âm thanh <b id="sAudio">chưa bật</b></span>
+  <span class="st" id="sModel"></span>
+  <a href="http://localhost:8180" target="_blank" rel="noopener">Cấu hình robot (Wokwi)</a>
+</header>
+<main>
+  <section aria-label="Camera táp lô">
+    <div class="cam" id="cam" data-level="0">
+      <video id="vid" src="road.mp4" muted loop playsinline preload="auto"></video>
+      <!-- Toạ độ làn đường đo từ chính video này (1280x720), đổi video thì phải đo lại -->
+      <svg id="ov" viewBox="0 0 1280 720" hidden aria-hidden="true">
+        <polygon id="lane" points="552,418 598,418 995,720 140,720" fill="#21c87a" fill-opacity=".38"/>
+        <polygon id="gap" points="566,418 584,418 740,720 400,720" fill="#8ff5c0" fill-opacity=".45"/>
+        <line id="ll" x1="552" y1="418" x2="140" y2="720" stroke-width="7"/>
+        <line id="lr" x1="598" y1="418" x2="995" y2="720" stroke-width="7"/>
+        <rect id="car" x="560" y="376" width="34" height="46" rx="4" fill="none" stroke="#ffb020" stroke-width="4"/>
+      </svg>
+      <div class="hud" id="hud" hidden><div class="t" id="hT"></div><div class="d"><span id="hD"></span> <small>m ±2</small></div><div class="s" id="hS"></div></div>
+    </div>
+    <div class="bar"><button id="drive">Chạy camera giả lập</button>
+      <p class="mut">Video thật (Mixkit). Tốc độ, khoảng cách và làn đường là số liệu giả lập theo kịch bản.</p></div>
+  </section>
+  <aside>
+    <h2 id="title">Trò chuyện</h2>
+    <button id="enable">Bật mic và loa</button>
+    <div id="log" aria-live="polite"><p>Bấm "Bật mic và loa" một lần, sau đó chạm nút Nói trên màn hình robot hoặc ở đây.</p></div>
+    <button id="mic" data-s="idle">Nói</button>
+    <form id="f"><input id="txt" maxlength="1000" placeholder="Hoặc gõ câu hỏi" aria-label="Câu hỏi"><button class="alt">Gửi</button></form>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const labels = {idle: 'Nói', listening: 'Đang nghe, bấm khi nói xong', thinking: 'Đang nghĩ, bấm để huỷ', speaking: 'Đang trả lời, bấm để ngắt'};
+let ws, stream, recorder, state = 'idle', player = new Audio(), url, driving = false;
+
+function add(text, me) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  if (me) p.className = 'me';
+  $('log').append(p);
+  while ($('log').children.length > 60) $('log').firstChild.remove();
+  p.scrollIntoView({block: 'nearest'});
+}
+function mark(id, text, ok) { $(id).textContent = text; $(id).className = ok ? 'ok' : ''; }
+const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
+
+function setState(next, caption) {
+  state = next;
+  $('mic').dataset.s = next;
+  $('mic').textContent = labels[next];
+  if (next === 'listening' && stream) {
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    const mine = recorder;
+    mine.ondataavailable = e => chunks.push(e.data);
+    // Chỉ gửi khi server đang chờ; huỷ giữa chừng thì bỏ.
+    mine.onstop = () => state === 'thinking' && ws.send(new Blob(chunks, {type: mine.mimeType}));
+    mine.start();
+  } else if (recorder?.state === 'recording') recorder.stop();
+  if (next === 'idle' || next === 'listening') player.pause();
+  if (next === 'idle' && caption && !caption.startsWith('Chạm')) add(caption);
+}
+
+function play(data) {
+  URL.revokeObjectURL(url);
+  player.src = url = URL.createObjectURL(new Blob([data]));
+  player.onended = player.onerror = () => send({type: 'played'});
+  player.play().catch(() => send({type: 'played'}));
+}
+
+function showAdas(d) {
+  $('cam').dataset.level = d.level;
+  $('hud').hidden = false;
+  $('ov').removeAttribute('hidden');
+  $('hT').textContent = {gap: 'GẦN HƠN QUY ĐỊNH', lane: d.alert, speed: d.alert, '': 'AN TOÀN'}[d.kind];
+  $('hD').textContent = d.distance;
+  $('hS').textContent = `${d.speed} km/h · tối thiểu ${d.min_gap} m`;
+  const green = '#2bf08f', red = '#ff4050';
+  $('ll').setAttribute('stroke', d.kind === 'lane' && d.lane < 0 ? red : green);
+  $('lr').setAttribute('stroke', d.kind === 'lane' && d.lane > 0 ? red : green);
+  $('lane').setAttribute('fill', d.kind === 'gap' ? red : '#21c87a');
+  $('gap').setAttribute('fill', d.kind === 'gap' ? '#ff9aa3' : '#8ff5c0');
+}
+function setDriving(on) {
+  if (on === driving) return;
+  driving = on;
+  $('drive').textContent = on ? 'Dừng camera' : 'Chạy camera giả lập';
+  if (on) $('vid').play(); else { $('vid').pause(); $('cam').dataset.level = 0; $('hud').hidden = true; $('ov').setAttribute('hidden', ''); }
+}
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/web`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { mark('sServer', 'đã nối', 1); if (stream) send({type: 'audio_ready'}); };
+  ws.onclose = () => { mark('sServer', 'mất kết nối'); mark('sDevice', 'không rõ'); setDriving(false); setState('idle'); setTimeout(connect, 1500); };
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') return play(e.data);
+    const d = JSON.parse(e.data);
+    if (d.type === 'voice') setState(d.state, d.caption);
+    else if (d.type === 'heard') add(d.text, true);
+    else if (d.type === 'reply') add(d.text);
+    else if (d.type === 'adas') showAdas(d);
+    else if (d.type === 'status') {
+      mark('sDevice', d.device ? (d.bluetooth ? 'đã nối, dùng loa Bluetooth' : 'đã nối') : 'chưa nối', d.device);
+      $('sModel').textContent = d.model;
+      $('title').textContent = 'Trò chuyện với ' + d.name;
+      setDriving(d.driving);
+    }
+  };
+}
+$('enable').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+    player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+    player.play().catch(() => {});  // xin phép phát tiếng ngay trong cú bấm này
+    send({type: 'audio_ready'});
+    mark('sAudio', 'trình duyệt', 1);
+    $('enable').hidden = true;
+  } catch (err) {
+    add(navigator.mediaDevices ? 'Không mở được mic. Cho phép trang này dùng micro rồi bấm lại.' : 'Mic chỉ chạy khi mở trang bằng http://localhost:8000 trên máy chạy server.');
+  }
+};
+$('mic').onclick = () => send({type: 'mic'});
+$('drive').onclick = () => send({type: 'drive'});
+$('f').onsubmit = e => { e.preventDefault(); if ($('txt').value.trim()) send({type: 'text', text: $('txt').value}); $('txt').value = ''; };
+connect();
+</script>
+</body>
+</html>

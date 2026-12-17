@@ -1,0 +1,313 @@
+"""Server AI của robot.
+
+    python main.py          chỉ máy này dùng được (chạy với Wokwi)
+    python main.py --lan    mạch ESP32 thật trong cùng Wi-Fi nối được
+"""
+import asyncio
+import json
+import logging
+import os
+import pathlib
+import sys
+import time
+import unicodedata
+from contextlib import asynccontextmanager
+from urllib.parse import urlparse
+
+import uvicorn
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
+
+import adas
+import brain
+
+log = logging.getLogger("robot")
+PORT = int(os.getenv("PORT", "8000"))
+MAX_LISTEN = 30  # giây
+MAX_AUDIO = 5_000_000  # byte
+
+
+class Robot:
+    """Trạng thái của một robot: idle -> listening -> thinking -> speaking -> idle."""
+
+    def __init__(self):
+        self.device: WebSocket | None = None
+        self.web: set[WebSocket] = set()
+        self.speaker: WebSocket | None = None  # trang web đang làm mic + loa
+        self.cfg = {"apiKey": "", "model": brain.MODELS[0], "name": "Robo", "voice": brain.VOICES[0], "rate": 0}
+        self.state = "idle"
+        self.task: asyncio.Task | None = None
+        self.history: list = []
+        self.nav = "chưa bật dẫn đường"
+        self.pcm = bytearray()
+        self.blob: asyncio.Future | None = None
+        self.played = asyncio.Event()
+        self.stop_listening = asyncio.Event()
+        self.next_notice = ""  # câu báo đến lúc robot đang bận
+        self.drive: dict | None = None
+        self.drive_task: asyncio.Task | None = None
+        self.tts_cache: dict = {}
+
+    # ---------- gửi ----------
+    async def send(self, ws: WebSocket | None, msg: dict | bytes):
+        if ws is None:
+            return
+        try:
+            await (ws.send_bytes(msg) if isinstance(msg, bytes) else ws.send_text(json.dumps(msg, ensure_ascii=False)))
+        except (WebSocketDisconnect, RuntimeError):
+            pass  # vòng nhận của kết nối đó sẽ tự dọn
+
+    async def send_web(self, msg: dict):
+        await asyncio.gather(*(self.send(w, msg) for w in list(self.web)))
+
+    async def set_state(self, state: str, caption: str | None = None):
+        self.state = state
+        msg = {"type": "voice", "state": state} | ({"caption": caption} if caption else {})
+        await asyncio.gather(self.send(self.device, msg), self.send_web(msg))
+
+    async def send_status(self):
+        await self.send_web({"type": "status", "device": self.device is not None, "bluetooth": self.cfg["rate"] > 0,
+                             "model": self.cfg["model"], "name": self.cfg["name"], "driving": self.drive_task is not None})
+
+    # ---------- hội thoại ----------
+    async def start(self, coro):
+        """Chạy một việc, huỷ việc đang dở."""
+        await self.cancel()
+        self.task = asyncio.create_task(self.run(coro))
+
+    async def cancel(self):
+        task, self.task = self.task, None
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def run(self, coro):
+        caption = None
+        try:
+            await coro
+        except brain.BrainError as e:
+            caption = str(e)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Lỗi khi xử lý hội thoại")
+            caption = "Có lỗi, xem cửa sổ server để biết chi tiết."
+        await self.set_state("idle", caption)
+        if self.next_notice:
+            text, self.next_notice = self.next_notice, ""
+            try:
+                await self.say(text)
+            except brain.BrainError:
+                pass
+            await self.set_state("idle")
+
+    async def mic(self):
+        if self.state == "listening":
+            self.stop_listening.set()
+        elif self.state == "idle":
+            await self.start(self.listen())
+        else:  # đang nghĩ hoặc đang nói: ngắt lời
+            await self.cancel()
+            await self.set_state("idle", "Chạm vào micro rồi nói")
+
+    async def listen(self):
+        bluetooth = self.cfg["rate"] > 0
+        if not bluetooth and self.speaker is None:
+            raise brain.BrainError(f"Mở http://localhost:{PORT} và bật mic, loa trước nhé.")
+        self.stop_listening.clear()
+        self.pcm.clear()
+        self.blob = asyncio.get_running_loop().create_future()
+        await self.set_state("listening", "Đang nghe... chạm lần nữa khi nói xong")
+        try:
+            await asyncio.wait_for(self.stop_listening.wait(), MAX_LISTEN)
+        except TimeoutError:
+            pass
+        await self.set_state("thinking", "Để mình nghĩ chút...")
+        if bluetooth:
+            audio = brain.pcm_to_wav(bytes(self.pcm), self.cfg["rate"] or 16000)
+        else:
+            try:
+                audio = await asyncio.wait_for(self.blob, 5)
+            except TimeoutError:
+                raise brain.BrainError("Không nhận được âm thanh từ trình duyệt.") from None
+        try:
+            text = await asyncio.to_thread(brain.transcribe, audio)
+        except Exception as e:  # file ghi âm rỗng hoặc hỏng
+            log.warning("Whisper: %r", e)
+            text = ""
+        if not text:
+            raise brain.BrainError("Mình chưa nghe rõ, bạn nói lại nhé.")
+        await self.answer(text)
+
+    async def answer(self, text: str):
+        await self.send_web({"type": "heard", "text": text})
+        await self.set_state("thinking", "Để mình nghĩ chút...")
+        c = self.cfg
+        r = await brain.ask(self.history, text, self.car_status(), key=c["apiKey"], model=c["model"], name=c["name"])
+        # Font trên màn hình chỉ có chữ dựng sẵn (NFC).
+        reply = unicodedata.normalize("NFC", r["reply"])
+        msg = {"type": "reply", "text": reply, "emotion": r["emotion"], "action": r["action"]}
+        await asyncio.gather(self.send(self.device, msg), self.send_web(msg))
+        await self.say(reply)
+
+    def car_status(self) -> str:
+        d = self.drive
+        camera = "camera tắt" if d is None else (
+            f"tốc độ {d['speed']} km/h, giới hạn {d['limit']} km/h, cách xe trước {d['distance']} m "
+            f"(tối thiểu {d['min_gap']} m), cảnh báo: {d['alert'] or 'không có'}")
+        return f"{camera}; dẫn đường: {self.nav}"
+
+    async def say(self, text: str):
+        key = (text, self.cfg["voice"])
+        if key not in self.tts_cache:
+            if len(self.tts_cache) > 50:
+                self.tts_cache.clear()
+            self.tts_cache[key] = await brain.speak(*key)
+        audio = self.tts_cache[key]
+        await self.set_state("speaking")
+        rate = self.cfg["rate"]
+        if rate and self.device:
+            pcm = await asyncio.to_thread(brain.audio_to_pcm, audio, rate)
+            # ESP32 chỉ đệm được 12 KB nên gửi sát thời gian thực, đi trước 250 ms.
+            step, begin = rate * 2 // 20, time.monotonic()
+            for i in range(0, len(pcm), step):
+                await self.send(self.device, pcm[i: i + step])
+                await asyncio.sleep(max(0, begin + (i + step) / (rate * 2) - 0.25 - time.monotonic()))
+            await asyncio.sleep(0.4)
+        elif self.speaker:
+            self.played.clear()
+            await self.send(self.speaker, audio)
+            try:
+                await asyncio.wait_for(self.played.wait(), len(audio) / 6000 + 4)  # MP3 48 kbit/s
+            except TimeoutError:
+                pass
+
+    async def notice(self, text: str):
+        """Câu tự phát (dẫn đường, cảnh báo): không chen ngang khi đang trò chuyện."""
+        if self.state == "idle":
+            await self.start(self.say(text))
+        else:
+            self.next_notice = text
+
+    # ---------- camera giả lập ----------
+    async def toggle_drive(self):
+        if self.drive_task:
+            self.drive_task.cancel()
+            self.drive_task = self.drive = None
+            safe = {"type": "adas", "speed": 0, "level": 0, "alert": ""}
+            await asyncio.gather(self.send(self.device, safe), self.send_web({"type": "adas_off"}))
+        else:
+            self.drive_task = asyncio.create_task(self.drive_loop())
+        await self.send_status()
+
+    async def drive_loop(self):
+        begin, last = time.monotonic(), ""
+        while True:
+            t = time.monotonic() - begin
+            self.drive = d = adas.assess(adas.sample(t))
+            await asyncio.gather(
+                self.send(self.device, {"type": "adas", "speed": d["speed"], "level": d["level"], "alert": d["alert"]}),
+                self.send_web({"type": "adas", **d}))
+            if d["kind"] != last:
+                last = d["kind"]
+                if last:
+                    await self.notice(d["speech"])
+            await asyncio.sleep(0.2)
+
+
+robot = Robot()
+
+
+@asynccontextmanager
+async def lifespan(_):
+    asyncio.get_running_loop().run_in_executor(None, brain.load_whisper)  # nạp sẵn để câu đầu không phải chờ
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.websocket("/ws/device")
+async def device_socket(ws: WebSocket):
+    if ws.headers.get("origin") not in (None, "file://"):  # ESP32 gửi "file://", trang web lạ gửi địa chỉ của nó
+        await ws.close(1008)
+        return
+    await ws.accept()
+    robot.device = ws
+    log.info("Robot đã kết nối")
+    try:
+        while True:
+            m = await ws.receive()
+            if m["type"] == "websocket.disconnect":
+                break
+            if m.get("bytes"):
+                if robot.state == "listening" and len(robot.pcm) < MAX_AUDIO:
+                    robot.pcm += m["bytes"]
+                continue
+            d = json.loads(m["text"])
+            kind = d.get("type")
+            if kind == "hello":
+                robot.cfg = {k: d.get(k) or default for k, default in
+                             {"apiKey": "", "model": brain.MODELS[0], "name": "Robo", "voice": brain.VOICES[0], "rate": 0}.items()}
+                await robot.send_status()
+                await robot.send(ws, {"type": "voice", "state": robot.state})
+            elif kind == "mic":
+                await robot.mic()
+            elif kind == "nav":
+                robot.nav = str(d.get("text", ""))[:300]
+            elif kind == "say":
+                await robot.notice(str(d.get("text", ""))[:300])
+    except (WebSocketDisconnect, json.JSONDecodeError) as e:
+        log.info("Robot ngắt: %r", e)
+    finally:
+        if robot.device is ws:
+            robot.device = None
+            robot.cfg["rate"] = 0
+            await robot.send_status()
+
+
+@app.websocket("/ws/web")
+async def web_socket(ws: WebSocket):
+    if urlparse(ws.headers.get("origin", "")).netloc != ws.headers.get("host"):
+        await ws.close(1008)  # chặn trang web lạ điều khiển robot
+        return
+    await ws.accept()
+    robot.web.add(ws)
+    await robot.send_status()
+    await robot.send(ws, {"type": "voice", "state": robot.state})
+    try:
+        while True:
+            m = await ws.receive()
+            if m["type"] == "websocket.disconnect":
+                break
+            if m.get("bytes"):
+                if robot.blob and not robot.blob.done() and len(m["bytes"]) < MAX_AUDIO:
+                    robot.blob.set_result(m["bytes"])
+                continue
+            d = json.loads(m["text"])
+            kind = d.get("type")
+            if kind == "audio_ready":
+                robot.speaker = ws
+            elif kind == "mic":
+                await robot.mic()
+            elif kind == "text" and str(d.get("text", "")).strip():
+                await robot.start(robot.answer(str(d["text"]).strip()[:1000]))
+            elif kind == "played":
+                robot.played.set()
+            elif kind == "drive":
+                await robot.toggle_drive()
+    except (WebSocketDisconnect, json.JSONDecodeError):
+        pass
+    finally:
+        robot.web.discard(ws)
+        if robot.speaker is ws:
+            robot.speaker = None
+            robot.played.set()
+
+
+app.mount("/", StaticFiles(directory=pathlib.Path(__file__).parent / "web", html=True))
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.getLogger("faster_whisper").setLevel(logging.WARNING)
+    uvicorn.run(app, host="0.0.0.0" if "--lan" in sys.argv else "127.0.0.1", port=PORT, log_level="warning")

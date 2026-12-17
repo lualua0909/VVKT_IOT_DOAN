@@ -1,0 +1,187 @@
+<section class="cover">
+<div class="u">TRƯỜNG ĐẠI HỌC CÔNG NGHỆ KỸ THUẬT<br>THÀNH PHỐ HỒ CHÍ MINH<br>(HCMUTE)</div>
+<div class="k">BÁO CÁO ĐỒ ÁN<br>MÔN VẠN VẬT KẾT NỐI</div>
+<div class="t">ROBOT TRỢ LÝ ẢO TRÊN Ô TÔ<br>SỬ DỤNG ESP32</div>
+<div class="i"><p><b>Giảng viên:</b> Cô Nguyễn Phúc Hậu</p><p><b>Nhóm thực hiện:</b> Nhóm 7</p>
+<table><tr><th>Họ và tên</th><th>MSSV</th><th>Vai trò</th></tr><tr><td>Nguyễn Anh Duy</td><td>25TX610002</td><td>Trưởng nhóm</td></tr><tr><td>Đỗ Minh Tâm</td><td>25TX810022</td><td>Thành viên</td></tr><tr><td>Phan Đặng Ngọc Trân</td><td>25TX810028</td><td>Thành viên</td></tr></table></div>
+<div class="d">Thành phố Hồ Chí Minh, tháng 12 năm 2026</div>
+</section>
+<p style="break-before:page;font-size:17pt;font-weight:bold;text-align:center">MỤC LỤC</p><div class="toc">@@TOC@@</div>
+
+<h1>Chương 1. Giới thiệu</h1>
+<h2>1.1. Lý do chọn đề tài</h2>
+<p>Người lái xe phải xử lý nhiều việc cùng lúc. Trên một đoạn đường ngắn có thể gặp liên tiếp biển cấm, biển hiệu lệnh, biển cảnh báo nguy hiểm và biển chỉ dẫn [11], cùng với xe máy tạt ngang, xe trước phanh gấp hay làn đường thay đổi. Ở tốc độ 80 km/h, xe đi được hơn 22 m mỗi giây, nên chỉ một giây mất tập trung cũng làm mất gần nửa khoảng cách an toàn tối thiểu 55 m [1].</p>
+<p>Các hệ thống hỗ trợ lái nâng cao (ADAS) ra đời để giảm gánh nặng này. Tuy vậy, nhiều xe phổ thông, phiên bản tiêu chuẩn và xe đời cũ không có ADAS chủ động như phanh tự động khẩn cấp hay hỗ trợ giữ làn. Người dùng những xe này vẫn tự quan sát biển báo, tự ước lượng khoảng cách và tự nhớ giới hạn tốc độ.</p>
+<p>Trong khi đó, nhiều xe đã có sẵn một nguồn tính toán chưa được tận dụng: Android box gắn vào màn hình xe, hoặc chiếc iPhone đang kết nối Apple CarPlay. Nếu ghép nguồn tính toán này với một mạch ESP32 giá rẻ làm phần hiển thị và tương tác, ta có thể bổ sung một trợ lý biết trò chuyện và biết cảnh báo mà không can thiệp vào hệ thống lái hay phanh của xe. Đó là ý tưởng chính của đề tài.</p>
+<p>Giọng nói là cách giao tiếp phù hợp nhất trong hoàn cảnh này, vì người lái cần giữ mắt trên đường và tay trên vô lăng. Thao tác với điện thoại để tìm đường hay tra thông tin làm mất tập trung. Một thiết bị nhỏ đặt trên táp lô, trò chuyện được bằng giọng nói và chủ động nhắc khi có nguy hiểm, sẽ giảm các thao tác đó.</p>
+<p>Đề tài cũng phù hợp với môn Vạn vật kết nối, vì một sản phẩm duy nhất chạm tới đủ các lớp của hệ thống IoT: thiết bị nhúng có cảm biến và màn hình, kết nối không dây, máy chủ xử lý và giao diện người dùng.</p>
+<h2>1.2. Mục đích và mục tiêu</h2>
+<div class="box"><p><b>Mục đích.</b> Xây dựng một hệ thống <b>chatbot kiêm ADAS cảnh báo</b> chi phí thấp cho những xe chưa có ADAS chủ động, bằng cách kết hợp phần cứng giá rẻ của ESP32 với khả năng tính toán của thiết bị đã có trên xe.</p></div>
+<p>Hệ thống hướng tới hỗ trợ người lái ở ba việc:</p>
+<ul><li><b>Giữ khoảng cách an toàn tối thiểu:</b> so khoảng cách với xe trước và mức quy định theo tốc độ, nhắc ngay khi quá gần.</li><li><b>Theo kịp biển báo và tình huống trên đường:</b> nhắc khi quá tốc độ hoặc lệch làn, về sau mở rộng sang nhận diện biển báo.</li><li><b>Hỏi đáp bằng giọng nói:</b> người lái hỏi đường hoặc hỏi về trạng thái xe mà không phải cầm điện thoại.</li></ul>
+<p>Để đi tới mục đích đó, bản mẫu trong đồ án đặt ra các mục tiêu cụ thể:</p>
+<ul><li>Xây dựng robot dùng vi điều khiển ESP32, có màn hình cảm ứng hiện đôi mắt biểu cảm.</li><li>Trò chuyện bằng tiếng Việt: người dùng nói, robot trả lời bằng giọng nói kèm cảm xúc và cử chỉ.</li><li>Cho phép cấu hình robot từ trình duyệt trên điện thoại hoặc máy tính, không phải nạp lại chương trình.</li><li>Có màn hình bản đồ mô phỏng dẫn đường cho ô tô.</li><li>Mô phỏng camera hành trình: cảnh báo khoảng cách, tốc độ và lệch làn.</li><li>Chạy được toàn bộ trên trình giả lập Wokwi trước khi ráp mạch thật.</li></ul>
+<h2>1.3. Phạm vi</h2>
+<p>Hệ thống thuộc nhóm ADAS <b>cảnh báo</b>: chỉ nhắc bằng hình ảnh và giọng nói, không điều khiển phanh, ga hay vô lăng. Người lái luôn là người quyết định và chịu trách nhiệm.</p>
+<p>Đồ án là bản mẫu phục vụ học tập. Phần tính toán hiện chạy trên máy tính, đóng vai trò thay cho Android box hoặc điện thoại trên xe. Việc chuyển sang hai nền tảng này mới ở mức thiết kế, trình bày trong mục 3.6. Nhận diện biển báo chưa được thực hiện, giới hạn tốc độ trong bản mẫu đặt cố định là 80 km/h. Các số liệu của camera hành trình (tốc độ, khoảng cách, vị trí trong làn) được sinh theo kịch bản, không đo từ video. Bản đồ có một tuyến cố định và không dùng GPS. Phần Bluetooth đã viết xong trong chương trình cho mạch thật nhưng chưa kiểm tra trên phần cứng, vì Wokwi không giả lập Bluetooth.</p>
+
+<h1>Chương 2. Cơ sở lý thuyết và công nghệ</h1>
+<h2>2.1. Vi điều khiển ESP32</h2>
+<p>ESP32 là vi điều khiển của Espressif có hai nhân xử lý, tích hợp sẵn Wi-Fi 2,4 GHz và Bluetooth. Nhóm chọn dòng ESP32 nguyên bản (module WROOM-32) vì đây là dòng có Bluetooth Classic. Các dòng ESP32-S3 và ESP32-C3 chỉ có Bluetooth Low Energy nên không dùng được hồ sơ rảnh tay HFP với loa và tai nghe thông thường [3].</p>
+<h2>2.2. Các chuẩn giao tiếp</h2>
+<p class="cap">Bảng 2.1. Chuẩn giao tiếp dùng trong đồ án</p>
+<table><tr><th style="width:24%">Chuẩn</th><th>Vai trò trong đồ án</th></tr>
+<tr><td>SPI</td><td>Truyền hình từ ESP32 sang màn hình ILI9341, tốc độ ghi 40 MHz.</td></tr>
+<tr><td>I2C</td><td>Đọc toạ độ chạm từ chip cảm ứng FT6206 (địa chỉ 0x38).</td></tr>
+<tr><td>Wi-Fi và HTTP</td><td>Trang cấu hình chạy ngay trên ESP32.</td></tr>
+<tr><td>WebSocket</td><td>Kênh hai chiều luôn mở giữa robot, máy chủ và trình duyệt. Truyền được cả bản tin JSON lẫn âm thanh nhị phân.</td></tr>
+<tr><td>Micro, loa, camera trên Wokwi</td><td>Ba chip hiện đúng trên mạch ở trạng thái chờ. Hình lúc hoạt động đã kiểm tra bằng cách xuất riêng từ mã của chip.</td></tr>
+<tr><td>Bluetooth HFP</td><td>Truyền âm thanh hai chiều với loa hoặc tai nghe có mic trên mạch thật.</td></tr></table>
+<h2>2.3. Nhận dạng giọng nói, mô hình ngôn ngữ và tổng hợp giọng nói</h2>
+<ul><li><b>Whisper</b> (bản small, qua thư viện faster-whisper [7]) chuyển giọng nói tiếng Việt thành chữ. Mô hình chạy trên máy tính của nhóm nên âm thanh không gửi ra dịch vụ ngoài.</li><li><b>Claude Haiku</b> của Anthropic [6] tạo câu trả lời. Đây là mô hình nhanh và có chi phí thấp, hợp với hội thoại ngắn.</li><li><b>Edge TTS</b> đọc câu trả lời bằng giọng Việt. Khi dịch vụ không phản hồi, máy chủ chuyển sang giọng Linh có sẵn của macOS.</li></ul>
+<h2>2.4. Công cụ phát triển</h2>
+<ul><li><b>PlatformIO</b> [5] quản lý thư viện và biên dịch chương trình cho ESP32 trên nền Arduino.</li><li><b>Wokwi</b> [4] giả lập ESP32, màn hình cảm ứng và mạng Wi-Fi ngay trong VS Code. Wokwi cho phép viết thêm linh kiện mới bằng ngôn ngữ C, gọi là custom chip.</li></ul>
+<h2>2.5. ADAS cảnh báo và ADAS chủ động</h2>
+<p>ADAS có thể chia thành hai nhóm theo cách tác động. Nhóm cảnh báo chỉ báo cho người lái, ví dụ cảnh báo va chạm phía trước. Nhóm chủ động có thể tự tác động lên xe, ví dụ phanh tự động khẩn cấp [12].</p>
+<p class="cap">Bảng 2.2. So sánh hai nhóm ADAS</p>
+<table><tr><th style="width:24%">Tiêu chí</th><th>ADAS cảnh báo (hướng của đồ án)</th><th>ADAS chủ động</th></tr>
+<tr><td>Cách tác động</td><td>Hình ảnh, âm thanh, giọng nói</td><td>Tự phanh hoặc chỉnh lái khi cần</td></tr>
+<tr><td>Kết nối với xe</td><td>Không cần nối vào hệ thống phanh, lái</td><td>Gắn liền với phanh, lái và cảm biến của xe</td></tr>
+<tr><td>Lắp thêm cho xe cũ</td><td>Dễ, vì là thiết bị rời</td><td>Khó, thường phải có từ nhà sản xuất</td></tr>
+<tr><td>Khi hệ thống sai</td><td>Báo nhầm hoặc bỏ sót, người lái vẫn điều khiển xe</td><td>Có thể ảnh hưởng trực tiếp tới chuyển động của xe</td></tr></table>
+<p>Nhóm chọn hướng cảnh báo vì phù hợp với thiết bị lắp thêm giá rẻ. Hệ thống không thay thế được ADAS chủ động, mà bổ sung một lớp nhắc nhở cho xe chưa có.</p>
+
+<h1>Chương 3. Phân tích và thiết kế</h1>
+<h2>3.1. Kiến trúc hệ thống</h2>
+<p>ESP32 có bộ nhớ RAM trong khoảng 520 KB, không đủ chạy mô hình ngôn ngữ hay nhận dạng giọng nói. Vì vậy nhóm chia hệ thống làm hai phần: ESP32 lo màn hình, cảm ứng, mạng và âm thanh; máy chủ lo phần AI.</p>
+<figure><svg viewBox="0 0 640 300" width="640" font-family="Times New Roman" font-size="14">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#1c3f7a"/></marker></defs>
+<g fill="#eef3fb" stroke="#1c3f7a" stroke-width="1.4"><rect x="10" y="20" width="170" height="120" rx="8"/><rect x="255" y="20" width="170" height="120" rx="8"/><rect x="500" y="45" width="130" height="70" rx="8"/><rect x="10" y="215" width="170" height="70" rx="8"/><rect x="255" y="215" width="170" height="70" rx="8"/></g>
+<g text-anchor="middle"><text x="95" y="46" font-weight="bold">ESP32 (robot)</text><text x="95" y="70">Mắt, cảm ứng, bản đồ</text><text x="95" y="91">Trang cấu hình</text><text x="95" y="112">Âm thanh Bluetooth</text>
+<text x="340" y="46" font-weight="bold">Máy chủ (Python)</text><text x="340" y="70">Whisper: nghe</text><text x="340" y="91">Edge TTS: đọc</text><text x="340" y="112">Cảnh báo lái xe</text>
+<text x="565" y="76" font-weight="bold">Claude Haiku</text><text x="565" y="97">API đám mây</text>
+<text x="95" y="244" font-weight="bold">Điện thoại</text><text x="95" y="265">Mở trang cấu hình</text><text x="340" y="244" font-weight="bold">Trình duyệt</text><text x="340" y="265">Mic, loa, camera</text>
+<g font-size="12.5" font-style="italic"><text x="217" y="70">WebSocket</text><text x="462" y="70">HTTPS</text><text x="66" y="184">HTTP</text><text x="300" y="184">WebSocket</text></g></g>
+<g stroke="#1c3f7a" stroke-width="1.6" marker-start="url(#a)" marker-end="url(#a)"><path d="M182 80H253"/><path d="M427 80H498"/><path d="M95 142V213"/><path d="M340 142V213"/></g></svg>
+<figcaption>Hình 3.1. Kiến trúc hệ thống</figcaption></figure>
+<h2>3.2. Thiết kế phần cứng</h2>
+<p>Phần mạch chính gồm một ESP32 DevKit và một màn hình cảm ứng điện dung 2,8 inch. Màn hình dùng chung nguồn 3,3 V với ESP32. Đèn nền nối thẳng vào 3V3, vì dòng của đèn có thể vượt mức một chân GPIO chịu được.</p>
+<figure><img src="wiring.svg" style="width:148mm"><figcaption>Hình 3.2. Sơ đồ nối dây ESP32 với màn hình cảm ứng</figcaption></figure>
+<h3>Ngoại vi mô phỏng trên Wokwi</h3>
+<p>Wokwi không có sẵn micro, loa và camera. Nhóm viết ba custom chip, mỗi chip có màn hình nhỏ hiện trạng thái để người xem thấy được ngoại vi nào đang làm việc.</p>
+<p class="cap">Bảng 3.1. Chân nối của ba ngoại vi trên Wokwi</p>
+<table><tr><th>Linh kiện</th><th>Chân ESP32</th><th>Cách hiển thị</th></tr>
+<tr><td>Micro INMP441</td><td>SCK 33, WS 25, SD 35</td><td>Vạch âm lượng nhảy khi robot đang nghe</td></tr>
+<tr><td>Loa MAX98357A</td><td>BCLK 33, LRC 25, DIN 32, SD 4</td><td>Sóng âm lan ra khi robot đang nói</td></tr>
+<tr><td>Camera OV2640 (ArduCAM Mini)</td><td>CS 13, SCK 18, MOSI 23, MISO 19, SCL 22, SDA 21</td><td>Cảnh đường chạy khi bật camera</td></tr></table>
+<figure><img src="chips.png" style="width:105mm"><figcaption>Hình 3.3. Hình hiển thị của micro, loa, camera. Cột trái: đang tắt. Các cột còn lại: đang hoạt động</figcaption></figure>
+<div class="box"><p><b>Lưu ý về mức độ mô phỏng.</b> Các chip này chỉ nhận tín hiệu bật, tắt từ ESP32. Âm thanh thật được thu và phát qua trình duyệt, còn video camera hiện trên trang web của máy chủ.</p></div>
+<h2>3.3. Thiết kế giao thức</h2>
+<p>Robot giữ một kết nối WebSocket tới máy chủ tại đường dẫn <code>/ws/device</code>. Trình duyệt dùng <code>/ws/web</code>. Bản tin điều khiển là JSON, âm thanh là dữ liệu nhị phân.</p>
+<p class="cap">Bảng 3.2. Các bản tin chính giữa robot và máy chủ</p>
+<table><tr><th style="width:20%">Bản tin</th><th style="width:26%">Chiều</th><th>Nội dung</th></tr>
+<tr><td><code>hello</code></td><td>Robot → máy chủ</td><td>API key, mô hình, tên robot, giọng đọc, tần số âm thanh Bluetooth</td></tr>
+<tr><td><code>mic</code></td><td>Robot → máy chủ</td><td>Người dùng chạm nút Nói: bắt đầu nghe, dừng nghe hoặc ngắt lời</td></tr>
+<tr><td><code>nav</code></td><td>Robot → máy chủ</td><td>Vị trí trên tuyến, gửi mỗi 3 giây để AI trả lời được câu hỏi về đường đi</td></tr>
+<tr><td><code>voice</code></td><td>Máy chủ → robot</td><td>Trạng thái hội thoại và dòng chữ hiện trên màn hình</td></tr>
+<tr><td><code>reply</code></td><td>Máy chủ → robot</td><td>Câu trả lời, cảm xúc của mắt, cử chỉ</td></tr>
+<tr><td><code>adas</code></td><td>Máy chủ → robot</td><td>Tốc độ, mức nguy hiểm, câu cảnh báo</td></tr></table>
+<h2>3.4. Luồng hội thoại</h2>
+<p>Máy chủ quản lý hội thoại bằng bốn trạng thái. Nhờ trạng thái nằm ở một nơi, màn hình robot và trang web luôn hiện giống nhau.</p>
+<figure><svg viewBox="0 0 640 130" width="640" font-family="Times New Roman" font-size="14"><g fill="#eef3fb" stroke="#1c3f7a" stroke-width="1.4"><rect x="5" y="20" width="110" height="46" rx="22"/><rect x="180" y="20" width="110" height="46" rx="22"/><rect x="355" y="20" width="110" height="46" rx="22"/><rect x="525" y="20" width="110" height="46" rx="22"/></g>
+<g text-anchor="middle"><g font-weight="bold"><text x="60" y="48">Chờ</text><text x="235" y="48">Nghe</text><text x="410" y="48">Nghĩ</text><text x="580" y="48">Nói</text></g><g font-size="12.5" font-style="italic"><text x="148" y="14">chạm Nói</text><text x="322" y="14">nói xong</text><text x="495" y="14">có câu trả lời</text><text x="320" y="122">đọc xong, hoặc người dùng chạm để ngắt lời</text></g></g>
+<g stroke="#1c3f7a" stroke-width="1.6" fill="none" marker-end="url(#a)"><path d="M115 43H178"/><path d="M290 43H353"/><path d="M465 43H523"/><path d="M580 66V100H60V68"/></g></svg><figcaption>Hình 3.4. Các trạng thái của một lượt hội thoại</figcaption></figure>
+<h2>3.5. Quy tắc cảnh báo lái xe</h2>
+<p>Khoảng cách an toàn tối thiểu lấy theo Điều 11 Thông tư 38/2024/TT-BGTVT, áp dụng cho đường khô ráo, tầm nhìn tốt [1].</p>
+<p class="cap">Bảng 3.3. Khoảng cách tối thiểu theo tốc độ</p>
+<table><tr><th>Tốc độ (km/h)</th><th>60</th><th>trên 60 đến 80</th><th>trên 80 đến 100</th><th>trên 100 đến 120</th></tr><tr><td>Khoảng cách (m)</td><td>35</td><td>55</td><td>70</td><td>100</td></tr></table>
+<p>Dưới 60 km/h, thông tư yêu cầu người lái tự giữ khoảng cách phù hợp và không cho số cụ thể. Chương trình tạm dùng mức 35 m cho trường hợp này. Khi nhiều nguy hiểm xảy ra cùng lúc, hệ thống chỉ báo cảnh báo nặng nhất, trong đó quá gần xe trước được ưu tiên hơn quá tốc độ.</p>
+<div style="break-before:page"></div><h2>3.6. Định hướng triển khai trên xe</h2>
+<p>Vì phần AI tách khỏi ESP32 và hai bên chỉ trao đổi qua WebSocket, máy chủ có thể chuyển từ máy tính sang thiết bị trên xe mà vẫn giữ nguyên giao thức với robot. Nhóm xem xét hai phương án.</p>
+<p class="cap">Bảng 3.4. Vai trò của các thiết bị trong bản mẫu và khi triển khai</p>
+<table><tr><th style="width:18%">Phần việc</th><th>Bản mẫu hiện tại</th><th>Xe có Android box</th><th>Xe dùng Apple CarPlay</th></tr>
+<tr><td>Mắt, cảm ứng, hiện cảnh báo</td><td>ESP32 (Wokwi)</td><td>ESP32</td><td>ESP32</td></tr>
+<tr><td>Xử lý cảnh báo và hội thoại</td><td>Máy chủ Python trên máy tính</td><td>Ứng dụng chạy trên Android box</td><td>Ứng dụng chạy trên iPhone</td></tr>
+<tr><td>Nguồn số liệu lái xe</td><td>Kịch bản giả lập</td><td>Camera gắn kính lái và GPS</td><td>Camera gắn kính lái, GPS của iPhone</td></tr>
+<tr><td>Mô hình ngôn ngữ</td><td>Dịch vụ đám mây</td><td>Dịch vụ đám mây</td><td>Dịch vụ đám mây</td></tr>
+<tr><td>Tình trạng</td><td>Đã chạy</td><td>Thiết kế, chưa thử</td><td>Thiết kế, chưa thử</td></tr></table>
+<ul><li><b>Android box</b> là một máy tính Android nhỏ, thường cắm vào cổng CarPlay có dây của xe. Một mẫu bán tại Việt Nam dùng chip Snapdragon 6125 với 4 GB RAM [13], lớn hơn rất nhiều so với 520 KB của ESP32. Thiết bị cho cài ứng dụng riêng nên là phương án nhóm ưu tiên.</li><li><b>Apple CarPlay</b> không tự tính toán mà đưa giao diện của ứng dụng trên iPhone lên màn hình xe. Apple chỉ cho phép một số loại ứng dụng và phải xét duyệt từng ứng dụng, trong đó có loại trò chuyện bằng giọng nói [14]. Vì vậy phương án này hợp với phần chatbot, còn cảnh báo lái xe nên hiện trên màn hình riêng của robot.</li></ul>
+<p>Ở cả hai phương án, ESP32 giữ vai trò một thiết bị IoT độc lập trên táp lô. Cảnh báo luôn có chỗ hiển thị cố định, kể cả khi màn hình xe đang mở bản đồ hay nghe nhạc. Phần cảnh báo cần chạy ngay trên xe để không phụ thuộc mạng, chỉ phần hội thoại mới cần Internet.</p>
+
+<h1>Chương 4. Hiện thực</h1>
+<h2>4.1. Chương trình trên ESP32</h2>
+<p>Chương trình viết bằng C++ trên nền Arduino và có hai bản biên dịch từ cùng một mã nguồn: <code>wokwi</code> cho giả lập và <code>robot</code> cho mạch thật có Bluetooth.</p>
+<p class="cap">Bảng 4.1. Các phần của chương trình ESP32</p>
+<table><tr><th style="width:30%">Tệp</th><th>Nhiệm vụ</th></tr>
+<tr><td><code>main.cpp</code></td><td>Khởi động màn hình, cảm ứng, Wi-Fi; trao đổi bản tin với máy chủ</td></tr>
+<tr><td><code>ui.cpp</code></td><td>Vẽ các màn hình bằng thư viện LovyanGFX [8] và xử lý chạm</td></tr>
+<tr><td><code>config.cpp</code></td><td>Lưu cấu hình vào bộ nhớ flash, phục vụ trang cấu hình</td></tr>
+<tr><td><code>bt_audio.cpp</code></td><td>Quét, kết nối, thu và phát âm thanh qua Bluetooth HFP</td></tr>
+<tr><td><code>lib/esp32-eyes</code></td><td>Thư viện mắt biểu cảm, nhóm sửa lại để vẽ lên màn hình màu [2]</td></tr>
+<tr><td><code>chips/</code></td><td>Ba custom chip micro, loa, camera cho Wokwi</td></tr></table>
+<h3>Giao diện trên màn hình cảm ứng</h3>
+<p>Màn hình chính có hai lựa chọn: <b>Nói chuyện AI</b> và <b>Bản đồ</b>. Trong màn trò chuyện, người dùng chọn một trong 18 cảm xúc hoặc 6 cử chỉ. Khi có cảnh báo, mắt đổi sang màu đỏ kèm dải chữ cảnh báo. Trong màn bản đồ, cảnh báo thay cho phần chỉ đường ở phía trên.</p>
+<figure><img src="man-hinh-robot.png" style="width:128mm"><figcaption>Hình 4.1. Các màn hình của robot, xuất từ chính mã nguồn giao diện</figcaption></figure>
+<h3>Bản đồ và dẫn đường</h3>
+<p>Dữ liệu đường lấy từ OpenStreetMap [9], rút gọn và nhúng vào chương trình để chạy không cần mạng. Tuyến mẫu đi từ Nhà thờ Đức Bà tới Landmark 81, dài 4,2 km. Xe di chuyển nhanh gấp 3 lần thực tế để tiết kiệm thời gian trình diễn. Robot đọc chỉ dẫn trước mỗi chỗ rẽ.</p>
+<h2>4.2. Trang cấu hình</h2>
+<p>Khi chưa có Wi-Fi, robot tự phát mạng <b>Robot-Setup</b> với mật khẩu ngẫu nhiên hiện trên màn hình. Người dùng nối vào mạng này và mở trang cấu hình để nhập Wi-Fi, địa chỉ máy chủ, API key, mô hình, tên robot và giọng đọc. Trên mạch thật, trang này còn cho quét và kết nối loa Bluetooth. API key đã lưu không bao giờ được gửi ngược lại đầy đủ, trang chỉ hiện 4 ký tự cuối.</p>
+<figure><img src="config_clean.png" style="height:118mm"><figcaption>Hình 4.2. Trang cấu hình, mở từ robot đang chạy trên Wokwi</figcaption></figure>
+<h2>4.3. Máy chủ AI</h2>
+<p>Máy chủ viết bằng Python với FastAPI. Câu hỏi được gửi cho Claude kèm trạng thái xe và lịch sử 10 lượt gần nhất. Nhóm yêu cầu Claude trả về JSON theo khuôn cố định nên chương trình luôn đọc được cảm xúc và cử chỉ:</p>
+<pre>{"reply": "Còn khoảng ba cây số nữa là tới Landmark 81.",
+ "emotion": "Happy",
+ "action": "nod"}</pre>
+<p>Khi có lỗi, robot đọc câu giải thích bằng tiếng Việt, ví dụ thiếu key, key sai, tài khoản hết tiền hoặc mất mạng.</p>
+<h2>4.4. Camera hành trình mô phỏng</h2>
+<p>Trang web phát một đoạn video đường thật [10] và vẽ lên đó làn đường, khung xe phía trước, khoảng cách và tốc độ. Các con số đi theo một kịch bản 49 giây lặp lại, lần lượt tạo ra ba tình huống: quá gần xe trước, lệch làn và quá tốc độ. Phần sinh số liệu tách riêng khỏi phần đánh giá nguy hiểm, nên sau này có thể thay bằng mô hình nhận diện thật.</p>
+<figure><img src="trang-camera.png" style="width:150mm"><figcaption>Hình 4.3. Trang camera khi cảnh báo quá gần xe trước. Đoạn hội thoại trong ảnh dùng câu trả lời mẫu</figcaption></figure>
+<h2>4.5. Bảo mật</h2>
+<ul><li>Máy chủ mặc định chỉ nhận kết nối từ chính máy đó, muốn mở cho mạng Wi-Fi phải bật tuỳ chọn <code>--lan</code>.</li><li>Cả hai kênh WebSocket kiểm tra nguồn gửi, từ chối trang web lạ.</li><li>Đổi địa chỉ máy chủ thì key cũ bị xoá, để tránh gửi key cho máy chủ khác.</li></ul>
+
+<h1>Chương 5. Kết quả và đánh giá</h1>
+<h2>5.1. Chạy trên Wokwi</h2>
+<p>Chương trình khởi động, vào Wi-Fi giả lập, mở trang cấu hình và nối được với máy chủ AI trên máy tính. Cảm ứng nhận đúng vị trí, bản đồ di chuyển và chỉ đường theo tuyến.</p>
+@@WOKWI@@
+<div style="break-before:page"></div><h2>5.2. Kết quả kiểm thử</h2>
+<p class="cap">Bảng 5.1. Các nội dung đã kiểm tra</p>
+<table><tr><th style="width:36%">Nội dung</th><th>Kết quả</th></tr>
+<tr><td>Kiểm thử tự động của máy chủ</td><td>18 trên 18 bài đạt. Claude, Whisper và giọng đọc được thay bằng dữ liệu mẫu trong các bài này.</td></tr>
+<tr><td>Nhận dạng giọng nói tiếng Việt</td><td>Nhận đúng phần lớn câu, mất khoảng 1,3 giây cho một câu ngắn. Đôi khi sai từ riêng như tên robot.</td></tr>
+<tr><td>Nói chuyện qua trình duyệt</td><td>Thu âm, nhận dạng, hiện chữ và phát giọng đọc hoạt động.</td></tr>
+<tr><td>Gọi Claude API</td><td>@@CLAUDE@@</td></tr>
+<tr><td>Cảnh báo camera</td><td>Cảnh báo khoảng cách và lệch làn tới được cả robot lẫn trang web. Quá tốc độ đã kiểm tra bằng kiểm thử tự động.</td></tr>
+<tr><td>Micro, loa, camera trên Wokwi</td><td>Ba chip hiện đúng trên mạch ở trạng thái chờ. Hình lúc hoạt động đã kiểm tra bằng cách xuất riêng từ mã của chip.</td></tr>
+<tr><td>Bluetooth HFP</td><td>Biên dịch thành công, chưa thử trên phần cứng.</td></tr></table>
+<p class="cap">Bảng 5.2. Tài nguyên ESP32 sau khi biên dịch</p>
+<table><tr><th>Bản</th><th>RAM tĩnh</th><th>Bộ nhớ chương trình</th></tr><tr><td><code>wokwi</code></td><td>55.496 byte (16,9%)</td><td>1.442.219 byte (45,8%)</td></tr><tr><td><code>robot</code></td><td>70.792 byte (21,6%)</td><td>2.159.871 byte (68,7%)</td></tr></table>
+<p>Khi chạy trên Wokwi và đã nối Wi-Fi, ESP32 còn trống khoảng 204 KB RAM. Trên mạch thật con số này sẽ thấp hơn vì Bluetooth cũng cần bộ nhớ.</p>
+<h2>5.3. Hạn chế</h2>
+<ul><li>Chưa ráp mạch thật nên chưa đánh giá được chất lượng âm thanh Bluetooth và độ ổn định khi chạy lâu.</li><li>Camera hành trình dùng số liệu theo kịch bản, chưa nhận diện xe, làn đường hay biển báo từ hình ảnh.</li><li>Chưa chạy thử trên Android box và chưa có ứng dụng CarPlay.</li><li>Bản đồ có một tuyến cố định.</li><li>Dữ liệu giữa robot và máy chủ trong mạng nội bộ chưa được mã hoá, trang cấu hình chưa có đăng nhập.</li></ul>
+
+<h1>Chương 6. Kết luận và hướng phát triển</h1>
+<h2>6.1. Kết luận</h2>
+<p>Nhóm đã xây dựng được một hệ thống IoT hoàn chỉnh ở mức bản mẫu: thiết bị ESP32 có màn hình cảm ứng biểu cảm, máy chủ AI xử lý tiếng Việt và giao diện web để cấu hình, trò chuyện và theo dõi camera. Cách chia việc giữa ESP32 và máy chủ giúp một vi điều khiển giá rẻ vẫn có khả năng hội thoại. Việc chạy trước trên Wokwi giúp nhóm kiểm tra giao diện, cảm ứng và kết nối mạng trước khi mua linh kiện.</p>
+<p>Về mục đích ban đầu, bản mẫu cho thấy chatbot và ADAS cảnh báo có thể dùng chung một thiết bị: robot vừa trò chuyện, vừa tự lên tiếng nhắc khi quá gần xe trước, lệch làn hoặc quá tốc độ. Muốn dùng được cho xe chưa có ADAS chủ động, hệ thống còn cần số liệu đo từ camera thật và cần được kiểm tra trên đường.</p>
+<h2>6.2. Hướng phát triển</h2>
+<ul><li>Ráp mạch thật, đo độ trễ và chất lượng âm thanh Bluetooth.</li><li>Chuyển máy chủ sang Android box, đo độ trễ từ lúc có nguy hiểm tới lúc robot cảnh báo.</li><li>Thay số liệu kịch bản bằng mô hình nhận diện xe và làn đường từ camera thật.</li><li>Nhận diện biển báo, trước hết là biển giới hạn tốc độ, để thay mức 80 km/h cố định. Chatbot có thể giải thích ý nghĩa biển khi người lái hỏi.</li><li>Nghiên cứu ứng dụng iPhone hỗ trợ CarPlay cho phần trò chuyện.</li><li>Thêm module GPS và tìm đường tới điểm bất kỳ.</li><li>Thêm từ khoá đánh thức để người lái không phải chạm màn hình.</li><li>Mã hoá kết nối và thêm đăng nhập cho trang cấu hình.</li></ul>
+
+<h1>Tài liệu tham khảo</h1>
+<div style="text-align:left"><p>[1] Bộ Giao thông vận tải, <i>Thông tư 38/2024/TT-BGTVT quy định về tốc độ và khoảng cách an toàn của xe cơ giới, xe máy chuyên dùng tham gia giao thông trên đường bộ</i>, 2024. https://hoatieu.vn/phap-luat/thong-tu-38-2024-tt-bgtvt-227183</p>
+<p>[2] Playful Technology, <i>esp32-eyes</i>, giấy phép GPLv3. https://github.com/playfultechnology/esp32-eyes</p>
+<p>[3] Espressif Systems, <i>ESP-IDF Programming Guide</i>. https://docs.espressif.com/projects/esp-idf</p>
+<p>[4] Wokwi, <i>Wokwi Documentation</i> và <i>Custom Chips API</i>. https://docs.wokwi.com</p>
+<p>[5] PlatformIO, <i>PlatformIO Documentation</i>. https://docs.platformio.org</p>
+<p>[6] Anthropic, <i>Claude API Documentation</i>. https://platform.claude.com/docs</p>
+<p>[7] SYSTRAN, <i>faster-whisper</i>. https://github.com/SYSTRAN/faster-whisper</p>
+<p>[8] lovyan03, <i>LovyanGFX</i>. https://github.com/lovyan03/LovyanGFX</p>
+<p>[9] OpenStreetMap contributors, dữ liệu bản đồ, giấy phép ODbL. https://www.openstreetmap.org/copyright</p>
+<p>[10] Mixkit, video đường cao tốc số 42368, Mixkit Free License. https://mixkit.co</p>
+<p>[11] Bộ Giao thông vận tải, <i>QCVN 41:2024/BGTVT, Quy chuẩn kỹ thuật quốc gia về báo hiệu đường bộ</i>, ban hành kèm Thông tư 51/2024/TT-BGTVT, 2024. https://luatvietnam.vn/giao-thong/quy-chuan-qcvn-412024-bgtvt-bao-hieu-duong-bo-376856-d3.html</p>
+<p>[12] NHTSA, <i>Driver Assistance Technologies</i>. https://www.nhtsa.gov/vehicle-safety/driver-assistance-technologies</p>
+<p>[13] CellphoneS, <i>Android Box cho xe hơi VIETMAP BS10 4/64</i>. https://cellphones.com.vn/android-box-cho-xe-hoi-vietmap-bs10-4-64.html</p>
+<p>[14] Apple, <i>CarPlay App Programming Guide</i>. https://developer.apple.com/carplay/documentation/CarPlay-App-Programming-Guide.pdf</p></div>
+
+<h1>Phụ lục. Hướng dẫn chạy chương trình</h1>
+<ol><li>Cài VS Code cùng hai tiện ích <b>PlatformIO IDE</b> và <b>Wokwi Simulator</b>. Nhấn F1, chọn <b>Wokwi: Request a New License</b> để lấy giấy phép miễn phí.</li><li>Trong thư mục <code>SourceCode</code>, bấm đúp <code>start.command</code> (macOS). Lần đầu, dán API key của Claude khi được hỏi.</li><li>Script tự cài thư viện, biên dịch, bật máy chủ, mở trang web và VS Code. Nếu VS Code hỏi quyền chạy task tự động thì bấm cho phép.</li><li>Nếu giả lập chưa bật, nhấn F1 và chọn <b>Wokwi: Start Simulator</b>.</li><li>Trên trang <code>http://localhost:8000</code>, bấm <b>Bật mic và loa</b>. Trên màn hình robot, chọn <b>Nói chuyện AI</b> rồi chạm <b>Nói</b>.</li><li>Bấm <b>Chạy camera giả lập</b> để xem cảnh báo lái xe.</li></ol>
+<p>Cách chạy từng bước và cách nạp mạch thật có trong tệp <code>README.md</code>.</p>

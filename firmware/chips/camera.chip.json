@@ -1,0 +1,1 @@
+{"name":"Camera OV2640","author":"Nhóm 7","pins":["VCC","GND","CS","SCK","MOSI","MISO","SCL","SDA"],"display":{"width":128,"height":96}}

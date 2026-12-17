@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "author": "VVKT IoT",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "board-ili9341-cap-touch",
+      "id": "lcd",
+      "top": -60,
+      "left": 190,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "chip-camera",
+      "id": "cam",
+      "top": -190,
+      "left": -190,
+      "attrs": {}
+    },
+    {
+      "type": "chip-mic",
+      "id": "mic",
+      "top": 40,
+      "left": -190,
+      "attrs": {}
+    },
+    {
+      "type": "chip-speaker",
+      "id": "spk",
+      "top": 210,
+      "left": -190,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "lcd:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "lcd:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "lcd:CS",
+      "esp:5",
+      "orange",
+      []
+    ],
+    [
+      "lcd:RST",
+      "esp:26",
+      "gray",
+      []
+    ],
+    [
+      "lcd:D/C",
+      "esp:27",
+      "purple",
+      []
+    ],
+    [
+      "lcd:MOSI",
+      "esp:23",
+      "blue",
+      []
+    ],
+    [
+      "lcd:SCK",
+      "esp:18",
+      "green",
+      []
+    ],
+    [
+      "lcd:LED",
+      "esp:3V3",
+      "white",
+      []
+    ],
+    [
+      "lcd:MISO",
+      "esp:19",
+      "cyan",
+      []
+    ],
+    [
+      "lcd:SCL",
+      "esp:22",
+      "yellow",
+      []
+    ],
+    [
+      "lcd:SDA",
+      "esp:21",
+      "magenta",
+      []
+    ],
+    [
+      "cam:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "cam:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "mic:VDD",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "mic:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "spk:VIN",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "spk:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "mic:L/R",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "cam:CS",
+      "esp:13",
+      "orange",
+      []
+    ],
+    [
+      "cam:SCK",
+      "esp:18",
+      "green",
+      []
+    ],
+    [
+      "cam:MOSI",
+      "esp:23",
+      "blue",
+      []
+    ],
+    [
+      "cam:MISO",
+      "esp:19",
+      "cyan",
+      []
+    ],
+    [
+      "cam:SCL",
+      "esp:22",
+      "yellow",
+      []
+    ],
+    [
+      "cam:SDA",
+      "esp:21",
+      "magenta",
+      []
+    ],
+    [
+      "mic:SCK",
+      "esp:33",
+      "limegreen",
+      []
+    ],
+    [
+      "mic:WS",
+      "esp:25",
+      "gold",
+      []
+    ],
+    [
+      "mic:SD",
+      "esp:35",
+      "violet",
+      []
+    ],
+    [
+      "spk:SD",
+      "esp:4",
+      "orange",
+      []
+    ],
+    [
+      "spk:DIN",
+      "esp:32",
+      "purple",
+      []
+    ],
+    [
+      "spk:BCLK",
+      "esp:33",
+      "limegreen",
+      []
+    ],
+    [
+      "spk:LRC",
+      "esp:25",
+      "gold",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

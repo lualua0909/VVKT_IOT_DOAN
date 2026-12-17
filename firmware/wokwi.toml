@@ -1,0 +1,24 @@
+[wokwi]
+version = 1
+# Ảnh đầy đủ (bootloader + bảng phân vùng + chương trình) vì chương trình lớn hơn phân vùng mặc định.
+firmware = ".pio/build/wokwi/firmware.factory.bin"
+elf = ".pio/build/wokwi/firmware.elf"
+
+# Trang cấu hình của robot: http://localhost:8180
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"
+
+# Ngoại vi Wokwi không có sẵn, tự viết trong chips/. Sửa file .c thì biên dịch lại:
+#   wokwi-cli chip compile chips/mic.chip.c -o chips/mic.chip.wasm
+[[chip]]
+name = "mic"
+binary = "chips/mic.chip.wasm"
+
+[[chip]]
+name = "speaker"
+binary = "chips/speaker.chip.wasm"
+
+[[chip]]
+name = "camera"
+binary = "chips/camera.chip.wasm"
