@@ -16,11 +16,14 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 import adas
 import brain
+import history
+import telegram_bot
 
 log = logging.getLogger("robot")
 # Key mặc định nằm trong server/.env (git bỏ qua); biến môi trường đặt sẵn thì được ưu tiên.
@@ -75,7 +78,17 @@ class Robot:
 
     async def send_status(self):
         await self.send_web({"type": "status", "device": self.device is not None, "bluetooth": self.cfg["rate"] > 0,
-                             "model": self.cfg["model"], "name": self.cfg["name"], "driving": self.drive_task is not None})
+                             "model": self.cfg["model"], "name": self.cfg["name"], "driving": self.drive_task is not None,
+                             "telegram": telegram_bot.enabled()})
+
+    async def record(self, kind: str, text: str, *, source: str, role: str = "",
+                     speed=None, distance=None, alert: str = ""):
+        try:
+            event = history.add(source, kind, text, role=role, speed=speed, distance=distance, alert=alert)
+        except Exception:
+            log.exception("Không ghi được lịch sử")
+            return
+        await self.send_web({"type": "history", "event": event})
 
     # ---------- hội thoại ----------
     async def start(self, coro):
@@ -95,11 +108,13 @@ class Robot:
             await coro
         except brain.BrainError as e:
             caption = str(e)
+            await self.record("chat", caption, source="system", role="bot")
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("Lỗi khi xử lý hội thoại")
             caption = "Có lỗi, xem cửa sổ server để biết chi tiết."
+            await self.record("chat", caption, source="system", role="bot")
         await self.set_state("idle", caption)
         if self.next_notice:
             text, self.next_notice = self.next_notice, ""
@@ -145,11 +160,15 @@ class Robot:
             text = ""
         if not text:
             raise brain.BrainError("Mình chưa nghe rõ, bạn nói lại nhé.")
-        await self.answer(text)
+        await self.answer(text, source="voice")
 
-    async def answer(self, text: str, show: bool = True):
+    async def answer(self, text: str, show: bool = True, source: str = "web") -> str:
         if show:
             await self.send_web({"type": "heard", "text": text})
+        if source == "system":
+            await self.record("connection", "Robot chào khi đã nối loa", source="system")
+        else:
+            await self.record("chat", text, source=source, role="user")
         await self.set_state("thinking", "Để mình nghĩ chút...")
         c = self.cfg
         r = await brain.ask(self.history, text, self.car_status(), key=c["apiKey"], model=c["model"], name=c["name"])
@@ -157,7 +176,9 @@ class Robot:
         reply = unicodedata.normalize("NFC", r["reply"])
         msg = {"type": "reply", "text": reply, "emotion": r["emotion"], "action": r["action"]}
         await asyncio.gather(self.send(self.device, msg), self.send_web(msg))
+        await self.record("chat", reply, source=source, role="bot")
         await self.say(reply)
+        return reply
 
     def car_status(self) -> str:
         d = self.drive
@@ -204,17 +225,19 @@ class Robot:
             self.greeted = True
             now = time.strftime("%H:%M")
             await self.start(self.answer(f"[Hệ thống: robot vừa kết nối lúc {now}] Hãy tự nghĩ một câu chào ngắn, mới, khác các lần trước "
-                                         "(có thể hợp với giờ trong ngày) và cho biết bạn đã sẵn sàng.", show=False))
+                                         "(có thể hợp với giờ trong ngày) và cho biết bạn đã sẵn sàng.", show=False, source="system"))
 
     # ---------- camera giả lập ----------
-    async def toggle_drive(self):
+    async def toggle_drive(self, source: str = "web"):
         if self.drive_task:
             self.drive_task.cancel()
             self.drive_task = self.drive = None
             safe = {"type": "adas", "speed": 0, "level": 0, "alert": ""}
             await asyncio.gather(self.send(self.device, safe), self.send_web({"type": "adas_off"}))
+            await self.record("command", "Tắt camera giả lập", source=source)
         else:
             self.drive_task = asyncio.create_task(self.drive_loop())
+            await self.record("command", "Bật camera giả lập", source=source)
         await self.send_status()
 
     async def drive_loop(self):
@@ -228,7 +251,13 @@ class Robot:
             if d["kind"] != last:
                 last = d["kind"]
                 if last:
+                    await self.record("alert", d["alert"] or d["speech"], source="camera",
+                                      speed=d["speed"], distance=d["distance"], alert=d["kind"])
                     await self.notice(d["speech"])
+                    await telegram_bot.notify(d["speech"])
+                else:
+                    await self.record("alert", "Hết cảnh báo", source="camera",
+                                      speed=d["speed"], distance=d["distance"])
             await asyncio.sleep(0.2)
 
 
@@ -237,24 +266,31 @@ robot = Robot()
 
 @asynccontextmanager
 async def lifespan(_):
+    history.init()
     asyncio.get_running_loop().run_in_executor(None, brain.load_whisper)  # nạp sẵn để câu đầu không phải chờ
-    if "--lan" not in sys.argv:
-        yield
-        return
-    from zeroconf import ServiceInfo
-    from zeroconf.asyncio import AsyncZeroconf
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.connect(("8.8.8.8", 80))  # không gửi gì, chỉ để hệ điều hành chọn IP mạng LAN
-        ip = s.getsockname()[0]
-    info = ServiceInfo("_robotai._tcp.local.", "robot-ai._robotai._tcp.local.", port=PORT, addresses=[socket.inet_aton(ip)], server="robot-ai.local.")
-    zc = AsyncZeroconf()
-    await zc.async_register_service(info)
-    log.info("Quảng bá server trong mạng LAN: %s:%d", ip, PORT)
+    bot_task = asyncio.create_task(telegram_bot.run(lambda: robot)) if telegram_bot.enabled() else None
+    if bot_task:
+        log.info("Telegram bot đang chạy")
+    zc = info = None
     try:
+        if "--lan" in sys.argv:
+            from zeroconf import ServiceInfo
+            from zeroconf.asyncio import AsyncZeroconf
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("8.8.8.8", 80))  # không gửi gì, chỉ để hệ điều hành chọn IP mạng LAN
+                ip = s.getsockname()[0]
+            info = ServiceInfo("_robotai._tcp.local.", "robot-ai._robotai._tcp.local.", port=PORT, addresses=[socket.inet_aton(ip)], server="robot-ai.local.")
+            zc = AsyncZeroconf()
+            await zc.async_register_service(info)
+            log.info("Quảng bá server trong mạng LAN: %s:%d", ip, PORT)
         yield
     finally:
-        await zc.async_unregister_service(info)
-        await zc.async_close()
+        if bot_task:
+            bot_task.cancel()
+            await asyncio.gather(bot_task, return_exceptions=True)
+        if zc:
+            await zc.async_unregister_service(info)
+            await zc.async_close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -268,6 +304,7 @@ async def device_socket(ws: WebSocket):
     await ws.accept()
     robot.device = ws
     log.info("Robot đã kết nối")
+    await robot.record("connection", "Robot đã kết nối", source="robot")
     try:
         while True:
             m = await ws.receive()
@@ -298,6 +335,7 @@ async def device_socket(ws: WebSocket):
             robot.device = None
             robot.greeted = False
             robot.cfg["rate"] = 0
+            await robot.record("connection", "Robot ngắt kết nối", source="robot")
             await robot.send_status()
 
 
@@ -327,11 +365,11 @@ async def web_socket(ws: WebSocket):
             elif kind == "mic":
                 await robot.mic()
             elif kind == "text" and str(d.get("text", "")).strip():
-                await robot.start(robot.answer(str(d["text"]).strip()[:1000]))
+                await robot.start(robot.answer(str(d["text"]).strip()[:1000], source="web"))
             elif kind == "played":
                 robot.played.set()
             elif kind == "drive":
-                await robot.toggle_drive()
+                await robot.toggle_drive("web")
     except (WebSocketDisconnect, json.JSONDecodeError):
         pass
     finally:
@@ -342,9 +380,30 @@ async def web_socket(ws: WebSocket):
             robot.played.set()
 
 
+@app.get("/api/history")
+def api_history(kind: str = "", source: str = "", q: str = "",
+                limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
+    items, total = history.query(kind=kind, source=source, q=q, limit=limit, offset=offset)
+    return {"items": items, "total": total}
+
+
+@app.get("/api/stats")
+def api_stats():
+    return history.stats_today()
+
+
+@app.get("/api/history.xlsx")
+def api_history_xlsx(kind: str = "", source: str = "", q: str = ""):
+    data = history.to_xlsx(kind=kind, source=source, q=q)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="lich-su-robot.xlsx"'})
+
+
 app.mount("/", StaticFiles(directory=pathlib.Path(__file__).parent / "web", html=True))
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     uvicorn.run(app, host="0.0.0.0" if "--lan" in sys.argv else "127.0.0.1", port=PORT, log_level="warning")

@@ -55,7 +55,7 @@ Lần đầu Whisper sẽ tải model về máy.
 
 1. Mở http://localhost:8000 và bấm **Bật mic và loa**.
 2. Trên màn hình robot, chọn **Nói chuyện AI** hoặc **Bản đồ**. Chạm **Nói** rồi nói.
-3. Trên trang web, bấm **Chạy camera giả lập** để xem cảnh báo.
+3. Trên trang web, bấm **Chạy camera giả lập** để xem cảnh báo. Phía dưới trang có **Lịch sử**: lọc, tìm và **Xuất xlsx**.
 
 Nếu robot không báo "Đã nối server AI", kiểm tra cửa sổ server có đang chạy không.
 
@@ -68,6 +68,47 @@ Nếu robot không báo "Đã nối server AI", kiểm tra cửa sổ server có
 5. Nối điện thoại vào Wi-Fi **Robot-Setup**, mật khẩu `00000000` (cũng hiện trên màn hình robot), rồi mở http://192.168.4.1
 6. Chọn Wi-Fi nhà trong danh sách quét (hoặc gõ tay nếu Wi-Fi ẩn), nhập mật khẩu, địa chỉ server (ví dụ `192.168.1.10:8000`) và key nếu chưa đặt ở server.
 7. Robot khởi động lại, nối server và đọc "<tên robot> đã kết nối tới loa" qua loa trình duyệt. Mở http://localhost:8000 trên Mac trước để nghe và nói.
+
+## Telegram và lịch sử
+
+Server ghi hội thoại, cảnh báo, lệnh và lúc robot nối/ngắt vào `server/data/history.db`. Trang web xem lại được và xuất Excel. Cảnh báo chỉ ghi khi loại cảnh báo đổi, không ghi mỗi lần cập nhật camera.
+
+Bot Telegram chạy cùng server khi có token. Máy chạy server cần ra được internet.
+
+1. Chat với [@BotFather](https://t.me/BotFather), gửi `/newbot`, lấy token.
+2. Thêm vào `server/.env`:
+
+```
+TELEGRAM_BOT_TOKEN=token-cua-ban
+TELEGRAM_CHAT_IDS=
+```
+
+3. Khởi động lại server, nhắn bot một câu. Bot trả về Chat ID của bạn. Điền ID đó vào `TELEGRAM_CHAT_IDS` (nhiều ID cách nhau bởi dấu phẩy), rồi khởi động lại server.
+4. Chỉ các chat ID này mới điều khiển được robot.
+
+| Lệnh | Việc |
+|---|---|
+| `/status` | ESP32, camera, trạng thái xe |
+| `/camera` | Bật hoặc tắt camera giả lập |
+| `/lichsu` | 10 sự kiện gần nhất |
+| `/lichsu hoi` | Chỉ hội thoại |
+| `/lichsu canhbao` | Chỉ cảnh báo |
+| Gõ câu thường | Hỏi robot như ô chat trên web |
+
+Khi camera giả lập báo gần xe trước, lệch làn hoặc quá tốc độ, bot gửi câu cảnh báo tới các chat ID đã cho phép.
+
+Trên Windows, tạo môi trường rồi chạy server:
+
+```powershell
+cd server
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python main.py
+```
+
+Mở http://localhost:8000. Script `start.sh` vẫn dành cho macOS.
+
+Danh sách đầy đủ tính năng nằm ở [docs/tinh-nang.md](docs/tinh-nang.md).
 
 ## Camera hành trình
 
@@ -92,6 +133,8 @@ Dưới 60 km/h thông tư không cho số cụ thể, code tạm dùng 35 m. Th
 - Bản đồ chỉ có một tuyến: Nhà thờ Đức Bà đến Landmark 81, không dùng GPS.
 - Key đi từ robot tới server qua mạng nội bộ không mã hoá, và trang cấu hình không có đăng nhập. Chỉ dùng trong mạng Wi-Fi tin cậy.
 - Khi chạy `--lan` mà key đặt ở server, ai trong mạng cũng có thể dùng ké key đó.
+- Trang lịch sử và file Excel không có đăng nhập. Ai mở được trang web thì xem và xuất được lịch sử.
+- Bot Telegram chỉ nhận lệnh từ chat ID đã ghi trong `TELEGRAM_CHAT_IDS`. Token bot nằm trong `server/.env`, không đưa lên git.
 - Giọng Edge TTS là dịch vụ không chính thức, đôi khi không trả tiếng. Khi đó server chuyển sang giọng Linh có sẵn của macOS.
 
 ## Kiểm thử
@@ -100,6 +143,8 @@ Dưới 60 km/h thông tư không cho số cụ thể, code tạm dùng 35 m. Th
 cd server
 .venv/bin/python -m pip install pytest httpx
 .venv/bin/python -m pytest
+
+Trên Windows: `.\.venv\Scripts\python -m pip install pytest httpx` rồi `.\.venv\Scripts\python -m pytest`.
 ```
 
 ## Nguồn và giấy phép
