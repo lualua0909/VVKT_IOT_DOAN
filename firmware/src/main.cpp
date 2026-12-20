@@ -406,7 +406,8 @@ void loop() {
   configWebLoop();
 #endif
   if (netReady) {
-    ws.loop();
+    // Thư viện chỉ đọc một dòng header mỗi lần gọi và bỏ cuộc sau 1,5 giây. Màn bản đồ vẽ chậm nên phải gọi dồn khi đang nối.
+    for (int i = 0; i == 0 || (i < 20 && !serverOk); i++) ws.loop();
     btLoop();
     audioLoop();
     navLoop();

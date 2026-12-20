@@ -20,7 +20,7 @@ fi
 
 echo "1/4 Thư viện server"
 [ -x server/.venv/bin/python ] || python3 -m venv server/.venv
-server/.venv/bin/python -c "import anthropic, fastapi, faster_whisper, edge_tts" 2>/dev/null ||
+server/.venv/bin/python -c "import anthropic, fastapi, faster_whisper, edge_tts, openpyxl" 2>/dev/null ||
   server/.venv/bin/python -m pip install -q -r server/requirements.txt
 
 echo "2/4 Build robot (lần đầu mất vài phút)"

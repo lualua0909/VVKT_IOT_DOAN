@@ -91,10 +91,11 @@ class Robot:
         await self.send_web({"type": "history", "event": event})
 
     # ---------- hội thoại ----------
-    async def start(self, coro):
-        """Chạy một việc, huỷ việc đang dở."""
+    async def start(self, coro) -> asyncio.Task:
+        """Chạy một việc, huỷ việc đang dở. Task trả về câu báo lỗi, hoặc None nếu êm."""
         await self.cancel()
         self.task = asyncio.create_task(self.run(coro))
+        return self.task
 
     async def cancel(self):
         task, self.task = self.task, None
@@ -102,7 +103,7 @@ class Robot:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    async def run(self, coro):
+    async def run(self, coro) -> str | None:
         caption = None
         try:
             await coro
@@ -123,6 +124,7 @@ class Robot:
             except brain.BrainError:
                 pass
             await self.set_state("idle")
+        return caption
 
     async def mic(self):
         if self.state == "listening":
@@ -162,7 +164,7 @@ class Robot:
             raise brain.BrainError("Mình chưa nghe rõ, bạn nói lại nhé.")
         await self.answer(text, source="voice")
 
-    async def answer(self, text: str, show: bool = True, source: str = "web") -> str:
+    async def answer(self, text: str, show: bool = True, source: str = "web", on_reply=None):
         if show:
             await self.send_web({"type": "heard", "text": text})
         if source == "system":
@@ -177,8 +179,9 @@ class Robot:
         msg = {"type": "reply", "text": reply, "emotion": r["emotion"], "action": r["action"]}
         await asyncio.gather(self.send(self.device, msg), self.send_web(msg))
         await self.record("chat", reply, source=source, role="bot")
+        if on_reply:
+            on_reply(reply)
         await self.say(reply)
-        return reply
 
     def car_status(self) -> str:
         d = self.drive
@@ -254,7 +257,7 @@ class Robot:
                     await self.record("alert", d["alert"] or d["speech"], source="camera",
                                       speed=d["speed"], distance=d["distance"], alert=d["kind"])
                     await self.notice(d["speech"])
-                    await telegram_bot.notify(d["speech"])
+                    telegram_bot.notify_soon(d["speech"])
                 else:
                     await self.record("alert", "Hết cảnh báo", source="camera",
                                       speed=d["speed"], distance=d["distance"])

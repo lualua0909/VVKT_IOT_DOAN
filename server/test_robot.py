@@ -217,7 +217,7 @@ def test_telegram_rejects_unknown_chat(monkeypatch, tmp_path):
     assert sent and "222" in sent[0][1] and "TELEGRAM_CHAT_IDS" in sent[0][1]
 
 
-def test_telegram_status_history_and_ask(monkeypatch, tmp_path):
+def test_telegram_status_history_and_camera(monkeypatch, tmp_path):
     history.set_db(tmp_path / "history.db")
     history.init()
     history.add("web", "chat", "còn bao xa", role="user")
@@ -240,16 +240,102 @@ def test_telegram_status_history_and_ask(monkeypatch, tmp_path):
             self.source = source
             self.drive_task = object()
 
-        async def answer(self, text, show=True, source="web"):
-            self.asked = (text, source)
-            return "Còn 2 km."
-
     robot = Fake()
     asyncio.run(telegram_bot.handle_message(111, "/status", robot, reply=reply))
     asyncio.run(telegram_bot.handle_message(111, "/lichsu hoi", robot, reply=reply))
     asyncio.run(telegram_bot.handle_message(111, "/camera", robot, reply=reply))
-    asyncio.run(telegram_bot.handle_message(111, "còn bao xa", robot, reply=reply))
     assert "ESP32: đã nối" in sent[0]
     assert "còn bao xa" in sent[1]
     assert sent[2] == "Đã bật camera giả lập." and robot.source == "telegram"
-    assert sent[3] == "Còn 2 km." and robot.asked == ("còn bao xa", "telegram")
+
+
+@pytest.fixture
+def tele_robot(monkeypatch, tmp_path):
+    """Robot thật, chỉ thay AI và giọng đọc."""
+    history.set_db(tmp_path / "history.db")
+    history.init()
+    monkeypatch.setenv("TELEGRAM_CHAT_IDS", "111")
+
+    async def ask(history, text, car, **kw):
+        if text == "lỗi":
+            raise brain.BrainError("Chưa có API key")
+        return {"reply": f"trả lời {text}", "emotion": "Happy", "action": "none"}
+
+    async def speak(text, voice):
+        return b"mp3"
+
+    monkeypatch.setattr(brain, "ask", ask)
+    monkeypatch.setattr(brain, "speak", speak)
+    return main.Robot()
+
+
+def test_telegram_questions_leave_robot_idle(tele_robot):
+    sent = []
+
+    async def reply(chat_id, text):
+        sent.append(text)
+
+    async def go():
+        for q in ("một", "lỗi", "hai"):
+            await telegram_bot.handle_message(111, q, tele_robot, reply=reply)
+            assert tele_robot.state == "idle"
+
+    asyncio.run(go())
+    assert sent == ["trả lời một", "Chưa có API key", "trả lời hai"]
+
+
+@pytest.mark.parametrize("stuck_in,expected", [("ask", "Câu hỏi đã bị huỷ."), ("speak", "trả lời một")])
+def test_telegram_survives_cancel(tele_robot, monkeypatch, stuck_in, expected):
+    sent = []
+
+    async def reply(chat_id, text):
+        sent.append(text)
+
+    async def forever(*_, **__):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(brain, stuck_in, forever)
+
+    async def go():
+        q = asyncio.create_task(telegram_bot.handle_message(111, "một", tele_robot, reply=reply))
+        await asyncio.sleep(0.1)
+        await tele_robot.mic()  # bấm nút Nói để ngắt
+        await asyncio.wait_for(q, 2)
+        assert tele_robot.state == "idle"
+
+    asyncio.run(go())
+    assert sent == [expected]
+
+
+def test_slow_telegram_does_not_freeze_camera(tele_robot, monkeypatch):
+    frames = []
+
+    async def slow(text):
+        await asyncio.Event().wait()
+
+    async def send_web(msg):
+        if msg["type"] == "adas":
+            frames.append(msg)
+
+    monkeypatch.setattr(telegram_bot, "notify", slow)
+    monkeypatch.setattr(adas, "sample", lambda t: adas.Sample(100, 20, 0))
+    tele_robot.send_web = send_web
+
+    async def go():
+        task = asyncio.create_task(tele_robot.drive_loop())
+        await asyncio.sleep(0.9)
+        task.cancel()
+
+    asyncio.run(go())
+    assert len(frames) >= 3
+
+
+def test_telegram_error_hides_token(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:SECRET")
+    real = telegram_bot.httpx.AsyncClient
+    answer = telegram_bot.httpx.Response(401, json={"ok": False, "description": "Unauthorized"})
+    transport = telegram_bot.httpx.MockTransport(lambda request: answer)
+    monkeypatch.setattr(telegram_bot.httpx, "AsyncClient", lambda **kw: real(transport=transport, **kw))
+    with pytest.raises(RuntimeError, match="Unauthorized") as e:
+        asyncio.run(telegram_bot.api("getMe"))
+    assert "SECRET" not in str(e.value)

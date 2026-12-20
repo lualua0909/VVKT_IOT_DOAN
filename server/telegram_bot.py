@@ -47,8 +47,7 @@ def _api_url(method: str) -> str:
 async def api(method: str, payload: dict | None = None) -> dict:
     async with httpx.AsyncClient(timeout=40) as client:
         r = await client.post(_api_url(method), json=payload or {})
-        r.raise_for_status()
-        data = r.json()
+        data = r.json()  # không dùng raise_for_status: câu lỗi của nó chứa URL có token
     if not data.get("ok"):
         raise RuntimeError(data.get("description") or "Telegram lỗi")
     return data
@@ -70,6 +69,16 @@ async def notify(text: str):
             await send(chat_id, text)
         except Exception:
             log.exception("Không gửi được cảnh báo Telegram tới %s", chat_id)
+
+
+_sending: set[asyncio.Task] = set()  # giữ tham chiếu để task không bị dọn giữa chừng
+
+
+def notify_soon(text: str):
+    """Gửi cảnh báo ở nền, để mạng chậm không làm đứng vòng camera."""
+    task = asyncio.create_task(notify(text))
+    _sending.add(task)
+    task.add_done_callback(_sending.discard)
 
 
 def format_history(items: list[dict]) -> str:
@@ -144,11 +153,26 @@ async def handle_message(chat_id, text: str, robot, reply=send) -> str | None:
         msg = "Robot đang bận, bạn thử lại sau."
         await reply(chat_id, msg)
         return msg
+    replies = []
+    got = asyncio.Event()
+
+    def on_reply(answer: str):
+        replies.append(answer)
+        got.set()
+
+    # Chạy qua robot.start để robot luôn về idle. Trả lời ngay khi có chữ, không chờ đọc xong.
+    task = await robot.start(robot.answer(text[:1000], source="telegram", on_reply=on_reply))
+    waiter = asyncio.create_task(got.wait())
     try:
-        answer = await robot.answer(text[:1000], source="telegram")
-    except Exception as e:
-        answer = str(e) or "Có lỗi khi hỏi robot."
+        await asyncio.wait({task, waiter}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        waiter.cancel()
+    if replies:
+        answer = replies[0]
+    else:
+        answer = "Câu hỏi đã bị huỷ." if task.cancelled() else task.result() or "Có lỗi khi hỏi robot."
     await reply(chat_id, answer)
+    await asyncio.wait({task})  # đọc xong mới nhận tin kế, để câu hỏi gửi liền nhau không bị báo bận
     return answer
 
 
