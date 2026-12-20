@@ -71,8 +71,8 @@
 <p>Wokwi không có sẵn micro, loa và camera. Nhóm viết ba custom chip, mỗi chip có màn hình nhỏ hiện trạng thái để người xem thấy được ngoại vi nào đang làm việc.</p>
 <p class="cap">Bảng 3.1. Chân nối của ba ngoại vi trên Wokwi</p>
 <table><tr><th>Linh kiện</th><th>Chân ESP32</th><th>Cách hiển thị</th></tr>
-<tr><td>Micro INMP441</td><td>SCK 33, WS 25, SD 35</td><td>Vạch âm lượng nhảy khi robot đang nghe</td></tr>
-<tr><td>Loa MAX98357A</td><td>BCLK 33, LRC 25, DIN 32, SD 4</td><td>Sóng âm lan ra khi robot đang nói</td></tr>
+<tr><td>Micro INMP441</td><td>SCK 33, WS 14, SD 35</td><td>Vạch âm lượng nhảy khi robot đang nghe</td></tr>
+<tr><td>Loa MAX98357A</td><td>BCLK 33, LRC 14, DIN 32, SD 4</td><td>Sóng âm lan ra khi robot đang nói</td></tr>
 <tr><td>Camera OV2640 (ArduCAM Mini)</td><td>CS 13, SCK 18, MOSI 23, MISO 19, SCL 22, SDA 21</td><td>Cảnh đường chạy khi bật camera</td></tr></table>
 <figure><img src="chips.png" style="width:105mm"><figcaption>Hình 3.3. Hình hiển thị của micro, loa, camera. Cột trái: đang tắt. Các cột còn lại: đang hoạt động</figcaption></figure>
 <div class="box"><p><b>Lưu ý về mức độ mô phỏng.</b> Các chip này chỉ nhận tín hiệu bật, tắt từ ESP32. Âm thanh thật được thu và phát qua trình duyệt, còn video camera hiện trên trang web của máy chủ.</p></div>

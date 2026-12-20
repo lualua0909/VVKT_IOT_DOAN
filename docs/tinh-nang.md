@@ -10,8 +10,8 @@ Danh sách tính năng hiện có của dự án `VVKT_IOT_DOAN`. Đây là bả
 - 6 cử chỉ: nháy mắt, nhìn trái, nhìn phải, gật đầu, lắc đầu, ngủ.
 - Nút **Nói**: bắt đầu nghe, bấm lần nữa khi nói xong, bấm khi đang nghĩ hoặc đang nói để huỷ.
 - Phụ đề câu trả lời trên màn hình mặt.
-- Còi bíp trên mạch thật khi bắt đầu nghe, nghe xong, có câu trả lời, và khi cảnh báo nặng lên.
-- Điều khiển bằng cảm ứng. Mạch thật còn dùng nút joystick: nhấn ngắn chuyển nút, nhấn giữ để chọn.
+- Còi bíp khi bắt đầu nghe, nghe xong, có câu trả lời, và khi cảnh báo nặng lên.
+- Điều khiển bằng cảm ứng. Cả Wokwi và mạch thật còn dùng nút joystick: nhấn ngắn chuyển nút, nhấn giữ để chọn.
 - Trên Wokwi, chip mic, loa và camera sáng theo trạng thái robot.
 
 ## 2. Dẫn đường giả lập

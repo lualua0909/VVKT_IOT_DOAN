@@ -38,6 +38,20 @@
       "top": 210,
       "left": -190,
       "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buz",
+      "top": 260,
+      "left": 30,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-analog-joystick",
+      "id": "joy",
+      "top": 260,
+      "left": 150,
+      "attrs": {}
     }
   ],
   "connections": [
@@ -205,7 +219,7 @@
     ],
     [
       "mic:WS",
-      "esp:25",
+      "esp:14",
       "gold",
       []
     ],
@@ -235,8 +249,32 @@
     ],
     [
       "spk:LRC",
+      "esp:14",
+      "gold",
+      []
+    ],
+    [
+      "buz:2",
       "esp:25",
       "gold",
+      []
+    ],
+    [
+      "buz:1",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "joy:SEL",
+      "esp:12",
+      "violet",
+      []
+    ],
+    [
+      "joy:GND",
+      "esp:GND.1",
+      "black",
       []
     ]
   ],

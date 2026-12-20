@@ -15,28 +15,28 @@
 // Chân nối, xem docs/so-do-noi-day.md
 constexpr int PIN_SCK = 18, PIN_MOSI = 23, PIN_MISO = 19, PIN_CS = 5, PIN_DC = 27, PIN_RST = 26,
               PIN_SDA = 21, PIN_SCL = 22;
+// Còi thụ động HW-508 kêu bíp.
+constexpr int PIN_BUZZER = 25;
+// Nút SW của joystick (nối xuống GND khi nhấn). G12 là chân strap nhưng SW hở lúc bật máy nên không ảnh hưởng.
+// VRx/VRy không nối: chân ADC1 đã dành cho camera, ADC2 không đọc được khi bật Wi-Fi.
+constexpr int PIN_JOY_SW = 12;
 
 #if WOKWI
 // Micro, loa, camera trong Wokwi là custom chip (firmware/chips), mỗi chip có một chân báo trạng thái.
 // shortcut: chân chỉ bật tắt, không truyền I2S hay ảnh thật; muốn dùng module thật thì phải viết driver.
-constexpr int PIN_MIC_WS = 25, PIN_SPK_SD = 4, PIN_CAM_CS = 13;
+constexpr int PIN_MIC_WS = 14, PIN_SPK_SD = 4, PIN_CAM_CS = 13;
 void setPeripheral(int pin, bool high) { digitalWrite(pin, high); }
 #else
 constexpr int PIN_MIC_WS = -1, PIN_SPK_SD = -1, PIN_CAM_CS = -1;
 void setPeripheral(int, bool) {}  // mạch thật dùng mic và loa của trình duyệt (USE_BT=0)
-// Màn đỏ 2,8" dùng cảm ứng điện trở XPT2046, chung SPI với màn hình. Còi thụ động HW-508 kêu bíp.
-constexpr int PIN_TOUCH_CS = 4, PIN_BUZZER = 25;
-// Nút SW của joystick (nối xuống GND khi nhấn). G12 là chân strap nhưng SW hở lúc bật máy nên không ảnh hưởng.
-// VRx/VRy không nối: chân ADC1 đã dành cho camera, ADC2 không đọc được khi bật Wi-Fi.
-constexpr int PIN_JOY_SW = 12;
+// Màn đỏ 2,8" dùng cảm ứng điện trở XPT2046, chung SPI với màn hình.
+constexpr int PIN_TOUCH_CS = 4;
 #endif
 
 void beep(int hz, int ms) {
-#if !WOKWI
   ledcWriteTone(PIN_BUZZER, hz);
   delay(ms);  // shortcut: chặn loop trong lúc kêu, chỉ dùng tiếng bíp ngắn
   ledcWriteTone(PIN_BUZZER, 0);
-#endif
 }
 
 struct Display : lgfx::LGFX_Device {
@@ -139,7 +139,6 @@ void touchLoop() {
   }
 }
 
-#if !WOKWI
 // Nhấn ngắn: chuyển sang nút kế. Nhấn giữ 0,6 s: bấm nút đang chọn.
 void joyLoop() {
   static uint32_t downAt = 0, at = 0;
@@ -161,7 +160,6 @@ void joyLoop() {
   }
   down = now;
 }
-#endif
 
 // ---------- giao tiếp với server ----------
 void send(const JsonDocument &doc) {
@@ -392,11 +390,10 @@ void setup() {
 #if WOKWI
   for (int pin : {PIN_MIC_WS, PIN_SPK_SD, PIN_CAM_CS}) pinMode(pin, OUTPUT);
   digitalWrite(PIN_CAM_CS, HIGH);
-#else
+#endif
   ledcAttach(PIN_BUZZER, 2000, 8);
   beep(1500, 80);  // bật máy, cũng để thử còi
   pinMode(PIN_JOY_SW, INPUT_PULLUP);
-#endif
   tft.init();
 #if WOKWI
   // Đưa chiều quét về mặc định của chip để màn Wokwi đúng chiều, rồi xoay ngang.
@@ -437,9 +434,7 @@ void loop() {
     camLoop();
   }
   touchLoop();
-#if !WOKWI
   joyLoop();
-#endif
   uiStatus(address.c_str(), serverOk);
   uiLoop();
   delay(1);
