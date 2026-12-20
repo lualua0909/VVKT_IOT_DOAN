@@ -5,7 +5,7 @@ Danh sách tính năng hiện có của dự án `VVKT_IOT_DOAN`. Đây là bả
 ## 1. Robot ESP32
 
 - Màn hình 320×240, đôi mắt biểu cảm theo thư viện esp32-eyes.
-- Màn hình chính: **Nói chuyện AI** và **Bản đồ**.
+- Màn hình chính: **Nói chuyện AI**, **Bản đồ** và **Camera**.
 - 18 cảm xúc, chọn tay trên màn hình hoặc do AI chọn khi trả lời.
 - 6 cử chỉ: nháy mắt, nhìn trái, nhìn phải, gật đầu, lắc đầu, ngủ.
 - Nút **Nói**: bắt đầu nghe, bấm lần nữa khi nói xong, bấm khi đang nghĩ hoặc đang nói để huỷ.
@@ -47,6 +47,7 @@ Danh sách tính năng hiện có của dự án `VVKT_IOT_DOAN`. Đây là bả
 - Khoảng cách tối thiểu theo Điều 11 Thông tư 38/2024/TT-BGTVT, đường khô ráo. Dưới 60 km/h tạm dùng 35 m.
 - Cảnh báo hiện trên trang web và màn hình robot, robot đọc câu cảnh báo.
 - Nút trên web bật hoặc tắt camera giả lập.
+- Màn **Camera** trên robot chiếu video này qua Wi-Fi, 320×180, kèm tốc độ và cảnh báo. Phần phủ làn đường chỉ có trên web.
 
 ## 5. Trang web điều khiển
 

@@ -55,7 +55,7 @@ Lần đầu Whisper sẽ tải model về máy.
 
 1. Mở http://localhost:8000 và bấm **Bật mic và loa**.
 2. Trên màn hình robot, chọn **Nói chuyện AI** hoặc **Bản đồ**. Chạm **Nói** rồi nói.
-3. Trên trang web, bấm **Chạy camera giả lập** để xem cảnh báo. Phía dưới trang có **Lịch sử**: lọc, tìm và **Xuất xlsx**.
+3. Trên trang web, bấm **Chạy camera giả lập** để xem cảnh báo. Chọn **Camera** trên màn hình robot để xem video ngay trên đó. Phía dưới trang có **Lịch sử**: lọc, tìm và **Xuất xlsx**.
 
 Nếu robot không báo "Đã nối server AI", kiểm tra cửa sổ server có đang chạy không.
 

@@ -86,6 +86,7 @@ struct Display : lgfx::LGFX_Device {
 WebSocketsClient ws;
 DNSServer dns;
 bool serverOk = false, apMode = false, netReady = false, listening = false;
+int camLeft = 0;  // số dải hình còn chờ của khung đã xin
 String address, apPass;
 
 #if !WOKWI
@@ -209,6 +210,22 @@ void navLoop() {
   send(d);
 }
 
+// Vẽ xong một khung mới xin khung kế; camera tắt thì mỗi giây hỏi lại.
+uint32_t camAskAt = 0;
+void camLoop() {
+  if (!serverOk || camLeft || !uiCamOpen() || (int32_t)(millis() - camAskAt) < 0) return;
+  camAskAt = millis() + 100;  // server chỉ có 10 hình/giây
+  camLeft = 3;
+  JsonDocument d;
+  d["type"] = "cam";
+  send(d);
+}
+
+void onBinary(const uint8_t *payload, size_t len) {
+  if (btRate()) btWriteSpeaker(payload, len);
+  else if (camLeft) uiCamStrip(payload, len, 3 - camLeft--);
+}
+
 void onMessage(const uint8_t *payload, size_t len) {
   JsonDocument d;
   if (deserializeJson(d, payload, len)) return;
@@ -236,6 +253,10 @@ void onMessage(const uint8_t *payload, size_t len) {
     if (action == "open_map") uiShow(Screen::MAP);
     else if (action == "open_chat") uiShow(Screen::FACE);
     else uiAction(action);
+  } else if (type == "cam_off") {
+    camLeft = 0;
+    camAskAt = millis() + 1000;
+    uiCamMessage("Camera đang tắt, bật trên trang web");
   } else if (type == "adas") {
     setPeripheral(PIN_CAM_CS, (d["speed"] | 0) == 0);  // server gửi tốc độ 0 khi tắt camera
     static int lastLevel = 0;
@@ -250,6 +271,7 @@ void onWs(WStype_t type, uint8_t *payload, size_t len) {
   switch (type) {
     case WStype_CONNECTED:
       serverOk = true;
+      camLeft = 0;
       beep(2000, 40), beep(3000, 60);  // tiếng lên: đã nối server
       sendHello();
       break;
@@ -261,9 +283,10 @@ void onWs(WStype_t type, uint8_t *payload, size_t len) {
       setPeripheral(PIN_SPK_SD, false);
       setPeripheral(PIN_CAM_CS, true);
       uiVoice(Voice::IDLE);
+      uiCamMessage("Chưa nối server AI");
       break;
     case WStype_TEXT: onMessage(payload, len); break;
-    case WStype_BIN: btWriteSpeaker(payload, len); break;
+    case WStype_BIN: onBinary(payload, len); break;
     default: break;
   }
 }
@@ -411,6 +434,7 @@ void loop() {
     btLoop();
     audioLoop();
     navLoop();
+    camLoop();
   }
   touchLoop();
 #if !WOKWI

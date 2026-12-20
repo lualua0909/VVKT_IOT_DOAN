@@ -157,16 +157,21 @@ void drawHome() {
   tft->fillScreen(BG);
   label(fontM, "Xin chào!", W / 2, 24, TEXT, BG);
   tft->fillRoundRect(10, 50, 145, 130, 12, BLUE);
-  tft->fillRoundRect(165, 50, 145, 130, 12, GREEN);
+  tft->fillRoundRect(165, 50, 145, 60, 12, GREEN);
+  tft->fillRoundRect(165, 120, 145, 60, 12, AMBER);
   // đôi mắt
   tft->fillRoundRect(46, 76, 30, 38, 8, TEXT);
   tft->fillRoundRect(88, 76, 30, 38, 8, TEXT);
   // ghim bản đồ
-  tft->fillCircle(237, 88, 17, BG);
-  tft->fillTriangle(222, 96, 252, 96, 237, 122, BG);
-  tft->fillCircle(237, 88, 7, GREEN);
+  tft->fillCircle(192, 74, 12, BG);
+  tft->fillTriangle(181, 79, 203, 79, 192, 98, BG);
+  tft->fillCircle(192, 74, 5, GREEN);
+  // máy quay
+  tft->fillRoundRect(177, 139, 22, 22, 4, BG);
+  tft->fillTriangle(199, 150, 209, 141, 209, 159, BG);
   label(fontS, "Nói chuyện AI", 82, 148, TEXT, BLUE);
-  label(fontS, "Bản đồ", 237, 148, BG, GREEN);
+  label(fontS, "Bản đồ", 256, 80, BG, GREEN);
+  label(fontS, "Camera", 256, 150, BG, AMBER);
   label(fontS, address, W / 2, 200, MUTED, BG);
   label(fontS, serverOk ? "Đã nối server AI" : "Chưa nối server AI", W / 2, 222, serverOk ? GREEN : AMBER, BG);
 }
@@ -356,7 +361,52 @@ void mapLoop(bool force = false) {
   mapBanner(force);
   mapBar(force);
 }
+
+// ---------- camera ----------
+constexpr int CAM_H = 180, CAM_PART_H = 60;
+std::string camText;  // chữ đang hiện thay cho hình, rỗng khi đang có hình
+
+// Ô giữa thanh dưới: cảnh báo hoặc tốc độ.
+void camBar(bool force = false) {
+  static std::string lastText;
+  static int lastLevel = -1;
+  int level = alerting() ? alertLevel : 0;
+  std::string text = level ? alertText : speed && millis() - adasAt < 3000 ? std::to_string(speed) + " km/h" : "";
+  if (!force && text == lastText && level == lastLevel) return;
+  lastText = text;
+  lastLevel = level;
+  uint32_t bg = level == 2 ? RED : level == 1 ? AMBER : BG, fg = level == 1 ? BG : TEXT;
+  tft->fillRect(82, H - BAR, 156, BAR, bg);
+  auto lines = wrap(text, 150);
+  for (size_t i = 0; i < lines.size() && i < 2; i++)
+    label(fontS, lines[i], W / 2, H - BAR / 2 + (lines.size() > 1 ? (int)i * 20 - 10 : 0), fg, bg);
+}
+
+void drawCam() {
+  tft->fillScreen(BG);
+  button(0, H - BAR, 80, BAR, "Menu");
+  drawMic();
+  camBar(true);
+  camText.clear();
+  uiCamMessage(serverOk ? "Đang chờ hình từ server..." : "Chưa nối server AI");
+}
 }  // namespace
+
+bool uiCamOpen() { return screen == Screen::CAMERA; }
+
+void uiCamStrip(const uint8_t *jpg, size_t len, int part) {
+  if (screen != Screen::CAMERA) return;
+  if (!camText.empty()) tft->fillRect(0, 0, W, CAM_H, BG);
+  camText.clear();
+  tft->drawJpg(jpg, len, 0, part * CAM_PART_H);
+}
+
+void uiCamMessage(const std::string &text) {
+  if (screen != Screen::CAMERA || text == camText) return;
+  camText = text;
+  tft->fillRect(0, 0, W, CAM_H, BG);
+  label(fontS, text, W / 2, CAM_H / 2, MUTED, BG);
+}
 
 void uiBegin(lgfx::LGFX_Device &display) {
   tft = &display;
@@ -390,7 +440,7 @@ static int targets(Box *b) {
   int n = 0;
   auto bar = [&](int x, int w) { b[n++] = {x, H - BAR, w, BAR}; };
   switch (screen) {
-    case Screen::HOME: b[n++] = {0, 50, W / 2, 130}; b[n++] = {W / 2, 50, W / 2, 130}; break;
+    case Screen::HOME: b[n++] = {0, 50, W / 2, 130}; b[n++] = {W / 2, 50, W / 2, 65}; b[n++] = {W / 2, 115, W / 2, 65}; break;
     case Screen::FACE: b[n++] = {0, 0, W, H - BAR}; for (int x = 0; x < W; x += 80) bar(x, 80); break;
     case Screen::EMOTIONS:
       for (int i = 0; i < 9; i++) b[n++] = {i % 3 * (W / 3), i / 3 * 64, W / 3, 64};
@@ -401,6 +451,7 @@ static int targets(Box *b) {
       bar(0, W / 2);
       break;
     case Screen::MAP: b[n++] = {0, 0, W, H - BAR}; bar(0, 80), bar(240, 80); break;
+    case Screen::CAMERA: bar(0, 80), bar(240, 80); break;
   }
   return n;
 }
@@ -440,6 +491,7 @@ void uiShow(Screen s) {
       button(W / 2, H - BAR, W / 2, BAR, emotionPage ? "Trang trước" : "Trang sau", BLUE);
       break;
     case Screen::ACTIONS: drawGrid(ACTIONS, 6, 2, 64); break;
+    case Screen::CAMERA: drawCam(); break;
     case Screen::MAP: {
       static const uint32_t palette[] = {0x101A2Bu, 0x2A3B57u, 0x3A4F73u, 0x56709Au, 0x2F9BFFu, 0x0B1220u, 0xFFFFFFu};
       mapCanvas.setColorDepth(4);
@@ -463,6 +515,7 @@ void uiLoop() {
   navAdvance();
   if (screen == Screen::FACE) faceLoop();
   else if (screen == Screen::MAP) mapLoop();
+  else if (screen == Screen::CAMERA) camBar();
   static uint32_t at = 0;
   if (millis() - at > 200) {  // mặt và bản đồ vẽ đè lên khung, vẽ lại cho chắc
     at = millis();
@@ -474,7 +527,7 @@ void uiTap(int x, int y) {
   bool bar = y >= H - BAR;
   switch (screen) {
     case Screen::HOME:
-      if (y >= 50 && y < 180) uiShow(x < W / 2 ? Screen::FACE : Screen::MAP);
+      if (y >= 50 && y < 180) uiShow(x < W / 2 ? Screen::FACE : y < 115 ? Screen::MAP : Screen::CAMERA);
       break;
     case Screen::FACE:
       if (!bar) uiAction("blink");
@@ -503,13 +556,17 @@ void uiTap(int x, int y) {
       else if (!bar && pos >= routeLen) navReset();
       else if (!bar) navPaused = !navPaused;
       break;
+    case Screen::CAMERA:
+      if (bar && x < 80) uiShow(Screen::HOME);
+      else if (bar && x >= 240) onMicTap();
+      break;
   }
 }
 
 void uiVoice(Voice v) {
   if (voice == v) return;
   voice = v;
-  if (screen == Screen::FACE || screen == Screen::MAP) drawMic();
+  if (screen == Screen::FACE || screen == Screen::MAP || screen == Screen::CAMERA) drawMic();
   if (v == Voice::THINKING) uiAction("think");
 }
 

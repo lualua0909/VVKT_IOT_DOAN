@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 import adas
 import brain
+import camera
 import history
 import main
 import telegram_bot
@@ -121,6 +122,26 @@ def test_drive_alerts_reach_robot(client):
         assert until(dev, "adas")["speed"] == 58
         web.send_json({"type": "drive"})
         until(web, "adas_off")
+
+
+def test_camera_frames_reach_robot_only_while_driving(client):
+    with client.websocket_connect("/ws/device") as dev, client.websocket_connect("/ws/web", headers=ORIGIN) as web:
+        dev.send_json({"type": "cam"})
+        until(dev, "cam_off")
+        web.send_json({"type": "drive"})
+        until(dev, "adas")
+        dev.send_json({"type": "cam"})
+        strips = [until(dev, "bytes") for _ in range(camera.PARTS)]
+        assert all(s[:2] == b"\xff\xd8" and s[-2:] == b"\xff\xd9" for s in strips)
+        web.send_json({"type": "drive"})
+        until(web, "adas_off")
+
+
+def test_camera_frames_fit_the_esp32():
+    assert len(camera.frames()) == 123  # video 12,3 giây
+    assert all(len(f) == camera.PARTS for f in camera.frames())
+    assert max(len(s) for f in camera.frames() for s in f) < 15 * 1024  # giới hạn một tin của thư viện WebSockets
+    assert camera.frame_at(1000) in camera.frames()
 
 
 @pytest.mark.parametrize("path", ["/ws/web", "/ws/device"])

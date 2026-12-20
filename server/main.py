@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 import adas
 import brain
+import camera
 import history
 import telegram_bot
 
@@ -56,6 +57,7 @@ class Robot:
         self.next_notice = ""  # câu báo đến lúc robot đang bận
         self.drive: dict | None = None
         self.drive_task: asyncio.Task | None = None
+        self.drive_began = 0.0
         self.tts_cache: dict = {}
         self.greeted = False  # đã chào qua loa máy tính cho lần nối này
 
@@ -239,14 +241,15 @@ class Robot:
             await asyncio.gather(self.send(self.device, safe), self.send_web({"type": "adas_off"}))
             await self.record("command", "Tắt camera giả lập", source=source)
         else:
+            self.drive_began = time.monotonic()
             self.drive_task = asyncio.create_task(self.drive_loop())
             await self.record("command", "Bật camera giả lập", source=source)
         await self.send_status()
 
     async def drive_loop(self):
-        begin, last = time.monotonic(), ""
+        last = ""
         while True:
-            t = time.monotonic() - begin
+            t = time.monotonic() - self.drive_began
             self.drive = d = adas.assess(adas.sample(t))
             await asyncio.gather(
                 self.send(self.device, {"type": "adas", "speed": d["speed"], "level": d["level"], "alert": d["alert"]}),
@@ -263,6 +266,13 @@ class Robot:
                                       speed=d["speed"], distance=d["distance"])
             await asyncio.sleep(0.2)
 
+    async def send_frame(self):
+        """Robot vẽ xong khung này mới xin khung kế, nên mạng hay màn hình chậm chỉ giảm số hình mỗi giây, không dồn trễ."""
+        if not self.drive_task or self.cfg["rate"]:  # có loa Bluetooth thì tin nhị phân là tiếng nói
+            return await self.send(self.device, {"type": "cam_off"})
+        for strip in await asyncio.to_thread(camera.frame_at, time.monotonic() - self.drive_began):
+            await self.send(self.device, strip)
+
 
 robot = Robot()
 
@@ -271,6 +281,7 @@ robot = Robot()
 async def lifespan(_):
     history.init()
     asyncio.get_running_loop().run_in_executor(None, brain.load_whisper)  # nạp sẵn để câu đầu không phải chờ
+    asyncio.get_running_loop().run_in_executor(None, camera.frames)
     bot_task = asyncio.create_task(telegram_bot.run(lambda: robot)) if telegram_bot.enabled() else None
     if bot_task:
         log.info("Telegram bot đang chạy")
@@ -327,6 +338,8 @@ async def device_socket(ws: WebSocket):
                 await robot.greet()
             elif kind == "mic":
                 await robot.mic()
+            elif kind == "cam":
+                await robot.send_frame()
             elif kind == "nav":
                 robot.nav = str(d.get("text", ""))[:300]
             elif kind == "say":
