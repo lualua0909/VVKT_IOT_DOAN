@@ -35,6 +35,21 @@ button.alt{background:transparent;border:1px solid var(--line)}button:disabled{o
 #mic[data-s=listening]{background:#d62839}#mic[data-s=thinking]{background:var(--amber);color:#0b1220}#mic[data-s=speaking]{background:var(--green);color:#0b1220}
 form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
 .mut{color:var(--mut);font-size:14px;margin:0}
+.hist{max-width:1500px;margin:0 auto;padding:0 20px 28px}
+.hist .panel{background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stats div{background:#22304d;border-radius:10px;padding:10px 14px;min-width:120px}
+.stats b{display:block;font-size:22px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters select,.filters input{padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.filters input{min-width:180px;flex:1}
+.tablewrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#1b2944}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pager{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:960px){.hist{padding:0 12px 20px}}
 </style>
 </head>
 <body>
@@ -44,6 +59,7 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10
   <span class="st">ESP32 <b id="sDevice">chưa nối</b></span>
   <span class="st">Âm thanh <b id="sAudio">chưa bật</b></span>
   <span class="st" id="sModel"></span>
+  <span class="st">Telegram <b id="sTele">tắt</b></span>
   <a href="http://localhost:8180" target="_blank" rel="noopener">Cấu hình robot (Wokwi)</a>
 </header>
 <main>
@@ -61,7 +77,7 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10
       <div class="hud" id="hud" hidden><div class="t" id="hT"></div><div class="d"><span id="hD"></span> <small>m ±2</small></div><div class="s" id="hS"></div></div>
     </div>
     <div class="bar"><button id="drive">Chạy camera giả lập</button>
-      <p class="mut">Video thật (Mixkit). Tốc độ, khoảng cách và làn đường là số liệu giả lập theo kịch bản.</p></div>
+      <p class="mut" id="carNow">Camera đang tắt. Tốc độ, khoảng cách và làn đường là số liệu giả lập theo kịch bản.</p></div>
   </section>
   <aside>
     <h2 id="title">Trò chuyện</h2>
@@ -73,11 +89,59 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;padding:11px;border-radius:10
     <form id="f"><input id="txt" maxlength="1000" placeholder="Hoặc gõ câu hỏi" aria-label="Câu hỏi"><button class="alt">Gửi</button></form>
   </aside>
 </main>
+<section class="hist" aria-label="Lịch sử">
+  <div class="panel">
+    <h2>Lịch sử</h2>
+    <div class="stats" id="stats">
+      <div>Câu hỏi hôm nay<b id="stQ">0</b></div>
+      <div>Cảnh báo hôm nay<b id="stA">0</b></div>
+      <div>Gần xe trước<b id="stG">0</b></div>
+      <div>Lệch làn<b id="stL">0</b></div>
+      <div>Quá tốc độ<b id="stS">0</b></div>
+      <div>Lệnh hôm nay<b id="stC">0</b></div>
+    </div>
+    <div class="filters">
+      <select id="fKind" aria-label="Loại">
+        <option value="">Tất cả loại</option>
+        <option value="chat">Hội thoại</option>
+        <option value="alert">Cảnh báo</option>
+        <option value="command">Lệnh</option>
+        <option value="connection">Kết nối</option>
+      </select>
+      <select id="fSource" aria-label="Nguồn">
+        <option value="">Tất cả nguồn</option>
+        <option value="web">Web</option>
+        <option value="voice">Giọng nói</option>
+        <option value="telegram">Telegram</option>
+        <option value="camera">Camera</option>
+        <option value="robot">Robot</option>
+        <option value="system">Hệ thống</option>
+      </select>
+      <input id="fQ" maxlength="100" placeholder="Tìm trong nội dung" aria-label="Tìm lịch sử">
+      <button id="btnFilter" class="alt">Lọc</button>
+      <button id="btnXlsx">Xuất xlsx</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Thời gian</th><th>Nguồn</th><th>Loại</th><th>Nội dung</th><th>Xe</th></tr></thead>
+        <tbody id="histBody"><tr><td colspan="5">Chưa có lịch sử.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <button id="prev" class="alt">Trước</button>
+      <span class="mut" id="pageInfo">0 sự kiện</span>
+      <button id="next" class="alt">Sau</button>
+    </div>
+  </div>
+</section>
 <script>
 const $ = id => document.getElementById(id);
 const labels = {idle: 'Nói', listening: 'Đang nghe, bấm khi nói xong', thinking: 'Đang nghĩ, bấm để huỷ', speaking: 'Đang trả lời, bấm để ngắt'};
 const MIC = {audio: {echoCancellation: true, noiseSuppression: true}};
-let ws, stream, speakerOn = false, recorder, state = 'idle', player = new Audio(), url, driving = false;
+const KIND = {chat: 'Hội thoại', alert: 'Cảnh báo', command: 'Lệnh', connection: 'Kết nối'};
+const SOURCE = {web: 'Web', voice: 'Giọng nói', telegram: 'Telegram', camera: 'Camera', robot: 'Robot', system: 'Hệ thống'};
+const PAGE = 30;
+let ws, stream, speakerOn = false, recorder, state = 'idle', player = new Audio(), url, driving = false, offset = 0, total = 0;
 
 function add(text, me) {
   const p = document.createElement('p');
@@ -129,6 +193,7 @@ function showAdas(d) {
   $('hT').textContent = {gap: 'GẦN HƠN QUY ĐỊNH', lane: d.alert, speed: d.alert, '': 'AN TOÀN'}[d.kind];
   $('hD').textContent = d.distance;
   $('hS').textContent = `${d.speed} km/h · tối thiểu ${d.min_gap} m`;
+  $('carNow').textContent = `${d.speed} km/h · cách xe trước ${d.distance} m · ${d.alert || 'an toàn'}`;
   const green = '#2bf08f', red = '#ff4050';
   $('ll').setAttribute('stroke', d.kind === 'lane' && d.lane < 0 ? red : green);
   $('lr').setAttribute('stroke', d.kind === 'lane' && d.lane > 0 ? red : green);
@@ -139,7 +204,63 @@ function setDriving(on) {
   if (on === driving) return;
   driving = on;
   $('drive').textContent = on ? 'Dừng camera' : 'Chạy camera giả lập';
-  if (on) $('vid').play(); else { $('vid').pause(); $('cam').dataset.level = 0; $('hud').hidden = true; $('ov').setAttribute('hidden', ''); }
+  if (on) $('vid').play(); else { $('vid').pause(); $('cam').dataset.level = 0; $('hud').hidden = true; $('ov').setAttribute('hidden', ''); $('carNow').textContent = 'Camera đang tắt. Tốc độ, khoảng cách và làn đường là số liệu giả lập theo kịch bản.'; }
+}
+function filters() {
+  return {kind: $('fKind').value, source: $('fSource').value, q: $('fQ').value.trim()};
+}
+function qs(extra) {
+  const p = new URLSearchParams();
+  const f = filters();
+  if (f.kind) p.set('kind', f.kind);
+  if (f.source) p.set('source', f.source);
+  if (f.q) p.set('q', f.q);
+  for (const [k, v] of Object.entries(extra || {})) p.set(k, v);
+  return p.toString();
+}
+function carCell(e) {
+  if (e.speed == null && e.distance == null) return '';
+  const bits = [];
+  if (e.speed != null) bits.push(e.speed + ' km/h');
+  if (e.distance != null) bits.push(e.distance + ' m');
+  return bits.join(' · ');
+}
+async function loadStats() {
+  const s = await fetch('/api/stats').then(r => r.json());
+  $('stQ').textContent = s.questions;
+  $('stA').textContent = s.alerts;
+  $('stG').textContent = s.gap;
+  $('stL').textContent = s.lane;
+  $('stS').textContent = s.speed;
+  $('stC').textContent = s.commands;
+}
+async function loadHistory() {
+  const data = await fetch('/api/history?' + qs({limit: PAGE, offset})).then(r => r.json());
+  total = data.total;
+  const body = $('histBody');
+  body.replaceChildren();
+  if (!data.items.length) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="5">Chưa có lịch sử.</td>';
+    body.append(tr);
+  } else {
+    for (const e of data.items) {
+      const tr = document.createElement('tr');
+      const role = e.role === 'user' ? 'Người dùng: ' : e.role === 'bot' ? 'Robot: ' : '';
+      for (const text of [e.ts, SOURCE[e.source] || e.source, KIND[e.kind] || e.kind, role + e.text, carCell(e)]) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+  }
+  const from = total ? offset + 1 : 0;
+  const to = Math.min(offset + PAGE, total);
+  $('pageInfo').textContent = `${from}–${to} / ${total} sự kiện`;
+  $('prev').disabled = offset <= 0;
+  $('next').disabled = offset + PAGE >= total;
+  await loadStats();
 }
 
 function connect() {
@@ -156,10 +277,12 @@ function connect() {
     else if (d.type === 'adas') showAdas(d);
     else if (d.type === 'status') {
       mark('sDevice', d.device ? (d.bluetooth ? 'đã nối, dùng loa Bluetooth' : 'đã nối') : 'chưa nối', d.device);
+      mark('sTele', d.telegram ? 'đang chạy' : 'tắt', d.telegram);
       $('sModel').textContent = d.model;
       $('title').textContent = 'Trò chuyện với ' + d.name;
       setDriving(d.driving);
     }
+    else if (d.type === 'history') loadHistory();
   };
 }
 function enableSpeaker(label) {
@@ -187,7 +310,13 @@ $('micOn').onclick = async () => { if (await openMic()) mark('sAudio', 'trình d
 $('mic').onclick = () => speakerOn && !stream ? add('Chưa bật mic: bấm "Bật mic" hoặc gõ câu hỏi ở ô bên dưới.') : send({type: 'mic'});
 $('drive').onclick = () => send({type: 'drive'});
 $('f').onsubmit = e => { e.preventDefault(); if ($('txt').value.trim()) send({type: 'text', text: $('txt').value}); $('txt').value = ''; };
+$('btnFilter').onclick = () => { offset = 0; loadHistory(); };
+$('fQ').onkeydown = e => { if (e.key === 'Enter') { offset = 0; loadHistory(); } };
+$('prev').onclick = () => { offset = Math.max(0, offset - PAGE); loadHistory(); };
+$('next').onclick = () => { offset += PAGE; loadHistory(); };
+$('btnXlsx').onclick = () => { location.href = '/api/history.xlsx?' + qs(); };
 connect();
+loadHistory();
 </script>
 </body>
 </html>

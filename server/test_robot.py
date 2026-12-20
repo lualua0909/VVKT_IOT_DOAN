@@ -12,7 +12,9 @@ from fastapi.testclient import TestClient
 
 import adas
 import brain
+import history
 import main
+import telegram_bot
 
 
 @pytest.mark.parametrize("speed,gap", [(50, 35), (60, 35), (61, 55), (80, 55), (81, 70), (100, 70), (101, 100), (130, 100)])
@@ -34,8 +36,10 @@ def test_pcm_wav_survives_odd_bytes():
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     main.robot = main.Robot()
+    history.set_db(tmp_path / "history.db")
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.setattr(brain, "load_whisper", lambda: None)
     monkeypatch.setattr(brain, "transcribe", lambda audio: "mở bản đồ" if audio else "")
     monkeypatch.setattr(brain, "audio_to_pcm", lambda audio, rate: b"\1\0" * 800)
@@ -75,6 +79,8 @@ def test_talk_through_browser(client):
         dev.send_json(HELLO | {"rate": 0})
         dev.send_json({"type": "nav", "text": "đến Landmark 81"})
         web.send_json({"type": "audio_ready"})
+        until(dev, "reply")
+        web.send_json({"type": "played"})
         until(dev, "voice", state="idle")
         time.sleep(0.1)
         dev.send_json({"type": "mic"})
@@ -156,10 +162,94 @@ def test_broken_json_is_not_remembered(monkeypatch):
             self.messages = self
 
         async def create(self, **_):
-            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="xin chào")])
+            return SimpleNamespace(stop_reason="end_turn", model="x", content=[SimpleNamespace(type="text", text="xin chào")])
 
     monkeypatch.setattr(brain.anthropic, "AsyncAnthropic", Client)
     history = []
     with pytest.raises(brain.BrainError, match="hỏi lại"):
         asyncio.run(brain.ask(history, "chào", "", key="k", model=brain.MODELS[0], name="Robo"))
     assert history == []
+
+
+def test_history_filter_and_xlsx(tmp_path):
+    history.set_db(tmp_path / "history.db")
+    history.init()
+    history.add("web", "chat", "mở bản đồ", role="user")
+    history.add("camera", "alert", "GẦN QUÁ! 30 m / 35 m", speed=63, distance=30, alert="gap")
+    items, total = history.query(kind="alert")
+    assert total == 1 and items[0]["distance"] == 30
+    found, n = history.query(q="bản đồ")
+    assert n == 1 and found[0]["text"] == "mở bản đồ"
+    book = history.to_xlsx(kind="chat")
+    assert book[:2] == b"PK"
+
+
+def test_history_api_and_export(client):
+    with client.websocket_connect("/ws/device") as dev, client.websocket_connect("/ws/web", headers=ORIGIN) as web:
+        dev.send_json(HELLO | {"rate": 0})
+        dev.send_json({"type": "nav", "text": "đến Landmark 81"})
+        time.sleep(0.1)
+        web.send_json({"type": "text", "text": "xin chào"})
+        until(web, "reply")
+        until(web, "voice", state="idle")
+    data = client.get("/api/history", params={"kind": "chat", "source": "web"}).json()
+    texts = [e["text"] for e in data["items"]]
+    assert "xin chào" in texts and "Đây nhé" in texts
+    stats = client.get("/api/stats").json()
+    assert stats["questions"] >= 1
+    xlsx = client.get("/api/history.xlsx", params={"kind": "chat"})
+    assert xlsx.status_code == 200
+    assert xlsx.content[:2] == b"PK"
+    assert "lich-su-robot.xlsx" in xlsx.headers["content-disposition"]
+
+
+def test_telegram_rejects_unknown_chat(monkeypatch, tmp_path):
+    history.set_db(tmp_path / "history.db")
+    history.init()
+    monkeypatch.setenv("TELEGRAM_CHAT_IDS", "111")
+    sent = []
+
+    async def reply(chat_id, text):
+        sent.append((chat_id, text))
+
+    robot = SimpleNamespace(state="idle")
+    asyncio.run(telegram_bot.handle_message(222, "/status", robot, reply=reply))
+    assert sent and "222" in sent[0][1] and "TELEGRAM_CHAT_IDS" in sent[0][1]
+
+
+def test_telegram_status_history_and_ask(monkeypatch, tmp_path):
+    history.set_db(tmp_path / "history.db")
+    history.init()
+    history.add("web", "chat", "còn bao xa", role="user")
+    monkeypatch.setenv("TELEGRAM_CHAT_IDS", "111")
+    sent = []
+
+    async def reply(chat_id, text):
+        sent.append(text)
+
+    class Fake:
+        device = object()
+        drive_task = None
+        state = "idle"
+        cfg = {"name": "Robo"}
+
+        def car_status(self):
+            return "camera tắt; dẫn đường: đến Landmark 81"
+
+        async def toggle_drive(self, source="web"):
+            self.source = source
+            self.drive_task = object()
+
+        async def answer(self, text, show=True, source="web"):
+            self.asked = (text, source)
+            return "Còn 2 km."
+
+    robot = Fake()
+    asyncio.run(telegram_bot.handle_message(111, "/status", robot, reply=reply))
+    asyncio.run(telegram_bot.handle_message(111, "/lichsu hoi", robot, reply=reply))
+    asyncio.run(telegram_bot.handle_message(111, "/camera", robot, reply=reply))
+    asyncio.run(telegram_bot.handle_message(111, "còn bao xa", robot, reply=reply))
+    assert "ESP32: đã nối" in sent[0]
+    assert "còn bao xa" in sent[1]
+    assert sent[2] == "Đã bật camera giả lập." and robot.source == "telegram"
+    assert sent[3] == "Còn 2 km." and robot.asked == ("còn bao xa", "telegram")
