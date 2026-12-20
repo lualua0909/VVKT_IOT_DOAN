@@ -16,7 +16,7 @@ constexpr uint32_t BG = 0x0B1220u, PANEL = 0x1B2740u, TEXT = 0xF2F5FAu, MUTED = 
                    GREEN = 0x21C87Au, AMBER = 0xFFB020u, RED = 0xFF4050u, BLUE = 0x2F7BFFu;
 
 lgfx::LGFX_Device *tft;
-LGFX_Sprite mapCanvas;
+LGFX_Sprite mapCanvas, camCanvas;
 lgfx::VLWfont fontS, fontM, fontL;
 lgfx::PointerWrapper dataS, dataM, dataL;
 Face *face;
@@ -396,9 +396,11 @@ bool uiCamOpen() { return screen == Screen::CAMERA; }
 
 void uiCamStrip(const uint8_t *jpg, size_t len, int part) {
   if (screen != Screen::CAMERA) return;
+  // Giải mã vào RAM rồi đẩy một lượt: vẽ thẳng ra màn là 80 ô nhỏ mỗi dải, mỗi ô lại gửi lệnh đặt vùng vẽ.
+  if (!camCanvas.drawJpg(jpg, len, 0, 0)) return;
   if (!camText.empty()) tft->fillRect(0, 0, W, CAM_H, BG);
   camText.clear();
-  tft->drawJpg(jpg, len, 0, part * CAM_PART_H);
+  camCanvas.pushSprite(tft, 0, part * CAM_PART_H);
 }
 
 void uiCamMessage(const std::string &text) {
@@ -483,6 +485,7 @@ void uiShow(Screen s) {
   screen = s;
   // Sprite bản đồ chiếm 23 KB, chỉ giữ khi đang xem để chừa RAM cho Bluetooth.
   if (s != Screen::MAP) mapCanvas.deleteSprite();
+  if (s != Screen::CAMERA) camCanvas.deleteSprite();  // 38 KB
   switch (s) {
     case Screen::HOME: drawHome(); break;
     case Screen::FACE: drawFace(); break;
@@ -491,7 +494,15 @@ void uiShow(Screen s) {
       button(W / 2, H - BAR, W / 2, BAR, emotionPage ? "Trang trước" : "Trang sau", BLUE);
       break;
     case Screen::ACTIONS: drawGrid(ACTIONS, 6, 2, 64); break;
-    case Screen::CAMERA: drawCam(); break;
+    case Screen::CAMERA:
+      camCanvas.setColorDepth(16);
+      if (!camCanvas.createSprite(W, CAM_PART_H)) {
+        Serial.println("Không đủ RAM cho camera");
+        uiShow(Screen::HOME);
+        return;
+      }
+      drawCam();
+      break;
     case Screen::MAP: {
       static const uint32_t palette[] = {0x101A2Bu, 0x2A3B57u, 0x3A4F73u, 0x56709Au, 0x2F9BFFu, 0x0B1220u, 0xFFFFFFu};
       mapCanvas.setColorDepth(4);
